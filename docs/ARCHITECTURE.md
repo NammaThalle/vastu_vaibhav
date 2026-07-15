@@ -67,7 +67,7 @@ backend/
     services/    ledger (balances, status), numbering (financial year, receipts, bills, quotes)
     documents/   PDF templates (Jinja2 + WeasyPrint), logo, amounts in words, UPI QR
     api/         routes only
-    cli/         seed, backup, openapi, one-time legacy import
+    cli/         seed, backup, openapi
   migrations/    Alembic environment and versions
   seeds/         starting catalog (catalog.toml)
   tests/
