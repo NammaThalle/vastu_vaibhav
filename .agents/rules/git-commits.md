@@ -36,6 +36,8 @@ This repository follows a strict internal strategy for all git commits. AI agent
 ## 5. Branches, Merging and Releases
 Work happens on a feature branch, and a pull request merges it straight into `main`. Releases are version tags on `main`.
 
+Before a pull request that will be released is merged, the user tests it on the MacBook with `deploy/local-test/vastu-test.sh up`, the server's stack on a copy of live data. Anything that needs the user's own credentials (the supplier login, for example) is tried there first. Nothing is merged, tagged or deployed until the user says the test passed, even when asked to "do everything".
+
 After the user reports that a pull request was merged:
 - **Switch and Pull**: Checkout `main` and pull the latest changes.
 - **Back-date the Merge**: If the merge commit is the most recent, amend its date to follow the natural sequential timeline (randomly after the last commit of the feature branch), keeping the same rules for time window and daily count.
