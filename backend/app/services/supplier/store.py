@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models import Supplier, SupplierDelivery, SupplierOrder, SupplierOrderLine, SupplierProduct
 from app.models.enums import DeliveryKind, OrderLineKind, OrderSource, SupplierOrderStatus
-from app.services.supplier.parse import ParsedOrder
+from app.services.supplier.parse import ParsedOrder, whole_rupees
 
 
 class DuplicateOrder(ValueError):
@@ -24,10 +24,14 @@ async def get_supplier(db: AsyncSession) -> Supplier:
 
 
 def status_of(parsed: ParsedOrder) -> tuple[SupplierOrderStatus, date | None]:
-    """Received once every outgoing delivery has shipped; the latest shipping date counts."""
+    """Received once every outgoing delivery has shipped; the latest shipping date counts.
+    Cancelled deliveries are left out: the supplier replaces them with a new one."""
     if parsed.cancelled:
         return SupplierOrderStatus.CANCELLED, None
-    outgoing = [d for d in parsed.deliveries if not d.is_return]
+    if not any(line.is_product for line in parsed.lines):
+        # Courses and other purchases with nothing to ship: done on the day they were bought.
+        return SupplierOrderStatus.RECEIVED, parsed.order_date
+    outgoing = [d for d in parsed.deliveries if not d.is_return and d.status.strip().lower() != "cancelled"]
     if not outgoing:
         return SupplierOrderStatus.ON_THE_WAY, None
     if all(d.shipped for d in outgoing):
@@ -104,7 +108,7 @@ async def save_order(db: AsyncSession, parsed: ParsedOrder, source: OrderSource)
         status, received_on = SupplierOrderStatus.RECEIVED, parsed.order_date
     order = SupplierOrder(
         supplier_id=supplier.id, reference=parsed.reference, external_id=parsed.external_id,
-        order_date=parsed.order_date, status=status, received_on=received_on, total=parsed.total,
+        order_date=parsed.order_date, status=status, received_on=received_on, total=whole_rupees(parsed.total),
         source=source, needs_review=review_note(parsed), lines=[], deliveries=[],
     )
     db.add(order)
@@ -115,11 +119,11 @@ async def save_order(db: AsyncSession, parsed: ParsedOrder, source: OrderSource)
             product = await _product(db, supplier, line.product_ref, line.description, line.size_ml)
             lines.append(SupplierOrderLine(order_id=order.id, position=position, kind=OrderLineKind.PRODUCT,
                                            supplier_product_id=product.id, description=line.description,
-                                           quantity=line.quantity, unit_cost=line.unit_price))
+                                           quantity=line.quantity, unit_cost=whole_rupees(line.unit_price)))
         else:
             # Extras (delivery, wallet credit) keep their amount as one line.
             lines.append(SupplierOrderLine(order_id=order.id, position=position, kind=OrderLineKind.EXTRA,
-                                           description=line.description, quantity=1, unit_cost=line.amount))
+                                           description=line.description, quantity=1, unit_cost=whole_rupees(line.amount)))
     order.lines.extend(lines)
     await _sync_deliveries(db, supplier, order, parsed)
     return order, True
