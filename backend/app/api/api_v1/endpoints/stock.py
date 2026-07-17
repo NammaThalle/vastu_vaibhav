@@ -88,6 +88,8 @@ async def _sync_status(db: DB) -> SyncStatus:
         last_run_at=last.started_at.replace(tzinfo=last.started_at.tzinfo or timezone.utc) if last else None,
         last_ok=last.ok if last else None,
         last_message=last.message if last else None,
+        orders_to_read=last.orders_to_read if last else None,
+        orders_read=last.orders_read if last else 0,
     )
 
 

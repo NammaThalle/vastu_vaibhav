@@ -31,6 +31,8 @@ class SyncStatus(BaseModel):
     last_run_at: datetime | None
     last_ok: bool | None
     last_message: str | None
+    orders_to_read: int | None = Field(description="While running: order pages this run will read, once the order list is in")
+    orders_read: int = Field(description="While running: order pages read so far")
 
 
 class StockOverview(BaseModel):

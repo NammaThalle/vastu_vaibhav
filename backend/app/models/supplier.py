@@ -145,3 +145,6 @@ class SyncRun(IdMixin, Base):
     message: Mapped[str | None] = mapped_column(Text)
     orders_added: Mapped[int] = mapped_column(Integer, default=0)
     orders_updated: Mapped[int] = mapped_column(Integer, default=0)
+    # Progress while running: how many order pages this run will read, and how many it has.
+    orders_to_read: Mapped[int | None] = mapped_column(Integer)
+    orders_read: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
