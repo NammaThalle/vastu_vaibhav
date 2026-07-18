@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -39,3 +40,24 @@ class CatalogItemOut(ORMModel):
     unit_price: int
     is_active: bool
     in_use: bool = Field(False, description="On a charge, bill, quote or stock count, so it can be hidden but not deleted")
+
+
+class ItemUse(BaseModel):
+    """One charge for a catalog item, with where it went."""
+    charge_id: str
+    charge_date: date
+    client_id: str
+    client_name: str
+    property_id: str
+    property_label: str
+    quantity: int
+    unit_price: int
+    note: str | None
+    voided: bool
+
+
+class ItemUsage(BaseModel):
+    item: CatalogItemOut
+    total_quantity: int = Field(description="Units on charges that are not voided")
+    property_count: int = Field(description="Properties with at least one charge that is not voided")
+    uses: list[ItemUse] = Field(description="Newest first, voided charges included")

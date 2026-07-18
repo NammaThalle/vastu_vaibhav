@@ -1,0 +1,84 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { ChevronLeft, ChevronRight } from "lucide-react"
+
+import { Empty, ErrorMessage, Loading, PageHeader, Section } from "@/components/common"
+import type { ItemUse } from "@/lib/api/client"
+import { rupees, shortDate } from "@/lib/format"
+import { useItemUsage } from "@/lib/queries"
+import { cn } from "@/lib/utils"
+
+/** Charges grouped by property, keeping the newest-first order of the first charge in each. */
+function byProperty(uses: ItemUse[]): ItemUse[][] {
+    const groups = new Map<string, ItemUse[]>()
+    for (const use of uses) groups.set(use.property_id, [...(groups.get(use.property_id) ?? []), use])
+    return [...groups.values()]
+}
+
+function UseLine({ use }: { use: ItemUse }) {
+    return (
+        <li className={cn("flex items-baseline gap-3 text-sm", use.voided && "text-muted-foreground line-through")}>
+            <span className="w-24 shrink-0 text-xs text-muted-foreground">{shortDate(use.charge_date)}</span>
+            <span className="min-w-0 flex-1">
+                {use.note ? <span className="font-medium">{use.note}</span> : <span className="text-muted-foreground">No note</span>}
+                {use.voided && <span className="ml-2 text-xs no-underline">voided</span>}
+            </span>
+            <span className="shrink-0 tabular-nums">
+                {use.quantity} x {rupees(use.unit_price)}
+            </span>
+        </li>
+    )
+}
+
+function UsageView({ id }: { id: string }) {
+    const usage = useItemUsage(id)
+    if (usage.isPending) return <Loading />
+    if (usage.isError) return <ErrorMessage error={usage.error} />
+    const { item, uses, total_quantity, property_count } = usage.data
+    const title = `${item.name}${item.size_ml ? ` ${item.size_ml}ml` : ""}`
+
+    return (
+        <>
+            <Link href="/catalog" className="mb-2 inline-flex items-center text-sm text-muted-foreground"><ChevronLeft className="h-4 w-4" /> Catalog</Link>
+            <PageHeader
+                title={title}
+                subtitle={uses.length === 0
+                    ? `${rupees(item.unit_price)} · not used on any property yet`
+                    : `${rupees(item.unit_price)} · ${total_quantity} used across ${property_count} propert${property_count === 1 ? "y" : "ies"}`}
+            />
+            <Section title="Where it went">
+                {uses.length === 0 ? (
+                    <Empty>Not charged to anyone yet. It shows up here once it is on a property's bill.</Empty>
+                ) : (
+                    <ul className="space-y-3">
+                        {byProperty(uses).map((group) => (
+                            <li key={group[0].property_id} className="glass-card animate-pop-in p-3">
+                                <Link href={`/property?id=${group[0].property_id}`} className="press mb-2 flex items-center gap-2">
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate font-medium">{group[0].client_name}</span>
+                                        <span className="block truncate text-xs text-muted-foreground">{group[0].property_label}</span>
+                                    </span>
+                                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                </Link>
+                                <ul className="space-y-1.5 border-t border-amber-900/5 pt-2 dark:border-white/[0.06]">
+                                    {group.map((use) => <UseLine key={use.charge_id} use={use} />)}
+                                </ul>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Section>
+        </>
+    )
+}
+
+function Inner() {
+    return <UsageView id={useSearchParams().get("id") ?? ""} />
+}
+
+export default function CatalogItemPage() {
+    return <React.Suspense fallback={<Loading />}><Inner /></React.Suspense>
+}

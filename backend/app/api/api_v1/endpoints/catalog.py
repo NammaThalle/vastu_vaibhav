@@ -3,8 +3,8 @@ from sqlalchemy import func, select, union, update
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DB, get_or_404
-from app.models import CatalogItem, Charge, QuoteLine, StockAdjustment, SupplierProduct
-from app.schemas.catalog import CatalogItemCreate, CatalogItemOut, CatalogItemUpdate
+from app.models import CatalogItem, Charge, Client, Property, QuoteLine, StockAdjustment, SupplierProduct
+from app.schemas.catalog import CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, ItemUsage, ItemUse
 
 router = APIRouter()
 
@@ -29,6 +29,26 @@ async def list_catalog(db: DB, include_inactive: bool = False) -> list[CatalogIt
         query = query.where(CatalogItem.is_active.is_(True))
     used = await items_in_use(db)
     return [out(item, used) for item in await db.scalars(query)]
+
+
+@router.get("/{item_id}/usage", response_model=ItemUsage)
+async def item_usage(item_id: str, db: DB) -> ItemUsage:
+    """Every client and property this item was charged to, with the note on each line."""
+    item = await get_or_404(db, CatalogItem, item_id)
+    rows = await db.execute(
+        select(Charge, Property, Client)
+        .join(Property, Property.id == Charge.property_id)
+        .join(Client, Client.id == Property.client_id)
+        .where(Charge.catalog_item_id == item.id)
+        .order_by(Charge.charge_date.desc(), Charge.created_at.desc())
+    )
+    uses = [ItemUse(charge_id=charge.id, charge_date=charge.charge_date, client_id=client.id, client_name=client.name,
+                    property_id=prop.id, property_label=prop.label, quantity=charge.quantity,
+                    unit_price=charge.unit_price, note=charge.note, voided=charge.voided_at is not None)
+            for charge, prop, client in rows]
+    active = [use for use in uses if not use.voided]
+    return ItemUsage(item=out(item, await items_in_use(db)), total_quantity=sum(use.quantity for use in active),
+                     property_count=len({use.property_id for use in active}), uses=uses)
 
 
 @router.post("", response_model=CatalogItemOut, status_code=201)

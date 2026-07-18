@@ -1044,6 +1044,106 @@
         "title": "ItemKind",
         "type": "string"
       },
+      "ItemUsage": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CatalogItemOut"
+          },
+          "property_count": {
+            "description": "Properties with at least one charge that is not voided",
+            "title": "Property Count",
+            "type": "integer"
+          },
+          "total_quantity": {
+            "description": "Units on charges that are not voided",
+            "title": "Total Quantity",
+            "type": "integer"
+          },
+          "uses": {
+            "description": "Newest first, voided charges included",
+            "items": {
+              "$ref": "#/components/schemas/ItemUse"
+            },
+            "title": "Uses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "total_quantity",
+          "property_count",
+          "uses"
+        ],
+        "title": "ItemUsage",
+        "type": "object"
+      },
+      "ItemUse": {
+        "description": "One charge for a catalog item, with where it went.",
+        "properties": {
+          "charge_date": {
+            "format": "date",
+            "title": "Charge Date",
+            "type": "string"
+          },
+          "charge_id": {
+            "title": "Charge Id",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "property_id": {
+            "title": "Property Id",
+            "type": "string"
+          },
+          "property_label": {
+            "title": "Property Label",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "integer"
+          },
+          "voided": {
+            "title": "Voided",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "charge_id",
+          "charge_date",
+          "client_id",
+          "client_name",
+          "property_id",
+          "property_label",
+          "quantity",
+          "unit_price",
+          "note",
+          "voided"
+        ],
+        "title": "ItemUse",
+        "type": "object"
+      },
       "LowStockItem": {
         "properties": {
           "catalog_item_id": {
@@ -3527,6 +3627,54 @@
           }
         ],
         "summary": "Update Catalog Item",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/{item_id}/usage": {
+      "get": {
+        "description": "Every client and property this item was charged to, with the note on each line.",
+        "operationId": "item_usage_api_v1_catalog__item_id__usage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemUsage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Item Usage",
         "tags": [
           "catalog"
         ]

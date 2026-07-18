@@ -98,6 +98,26 @@ export interface paths {
         patch: operations["update_catalog_item_api_v1_catalog__item_id__patch"];
         trace?: never;
     };
+    "/api/v1/catalog/{item_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Item Usage
+         * @description Every client and property this item was charged to, with the note on each line.
+         */
+        get: operations["item_usage_api_v1_catalog__item_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/charges/{charge_id}": {
         parameters: {
             query?: never;
@@ -1123,6 +1143,54 @@ export interface components {
          * @enum {string}
          */
         ItemKind: "remedy" | "service";
+        /** ItemUsage */
+        ItemUsage: {
+            item: components["schemas"]["CatalogItemOut"];
+            /**
+             * Property Count
+             * @description Properties with at least one charge that is not voided
+             */
+            property_count: number;
+            /**
+             * Total Quantity
+             * @description Units on charges that are not voided
+             */
+            total_quantity: number;
+            /**
+             * Uses
+             * @description Newest first, voided charges included
+             */
+            uses: components["schemas"]["ItemUse"][];
+        };
+        /**
+         * ItemUse
+         * @description One charge for a catalog item, with where it went.
+         */
+        ItemUse: {
+            /**
+             * Charge Date
+             * Format: date
+             */
+            charge_date: string;
+            /** Charge Id */
+            charge_id: string;
+            /** Client Id */
+            client_id: string;
+            /** Client Name */
+            client_name: string;
+            /** Note */
+            note: string | null;
+            /** Property Id */
+            property_id: string;
+            /** Property Label */
+            property_label: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: number;
+            /** Voided */
+            voided: boolean;
+        };
         /** LowStockItem */
         LowStockItem: {
             /** Catalog Item Id */
@@ -2026,6 +2094,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    item_usage_api_v1_catalog__item_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemUsage"];
                 };
             };
             /** @description Validation Error */
