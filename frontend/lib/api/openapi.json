@@ -2814,6 +2814,23 @@
             ],
             "title": "Last Run At"
           },
+          "orders_read": {
+            "description": "While running: order pages read so far",
+            "title": "Orders Read",
+            "type": "integer"
+          },
+          "orders_to_read": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While running: order pages this run will read, once the order list is in",
+            "title": "Orders To Read"
+          },
           "running": {
             "title": "Running",
             "type": "boolean"
@@ -2824,7 +2841,9 @@
           "running",
           "last_run_at",
           "last_ok",
-          "last_message"
+          "last_message",
+          "orders_to_read",
+          "orders_read"
         ],
         "title": "SyncStatus",
         "type": "object"

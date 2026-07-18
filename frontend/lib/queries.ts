@@ -46,7 +46,13 @@ export const useCatalog = (includeInactive = false) =>
         queryFn: () => unwrap(api.GET("/api/v1/catalog", { params: { query: { include_inactive: includeInactive } } })),
     })
 
-export const useStock = () => useQuery({ queryKey: keys.stock, queryFn: () => unwrap(api.GET("/api/v1/stock")) })
+// While a supplier sync runs, check every 2 seconds so its progress bar moves and new orders show up.
+export const useStock = () =>
+    useQuery({
+        queryKey: keys.stock,
+        queryFn: () => unwrap(api.GET("/api/v1/stock")),
+        refetchInterval: (query) => (query.state.data?.sync.running ? 2000 : false),
+    })
 
 export const useSupplierOrders = () =>
     useQuery({ queryKey: keys.supplierOrders, queryFn: () => unwrap(api.GET("/api/v1/supplier/orders")) })

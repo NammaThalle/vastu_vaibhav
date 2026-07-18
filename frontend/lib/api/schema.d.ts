@@ -1669,6 +1669,16 @@ export interface components {
             last_ok: boolean | null;
             /** Last Run At */
             last_run_at: string | null;
+            /**
+             * Orders Read
+             * @description While running: order pages read so far
+             */
+            orders_read: number;
+            /**
+             * Orders To Read
+             * @description While running: order pages this run will read, once the order list is in
+             */
+            orders_to_read: number | null;
             /** Running */
             running: boolean;
         };

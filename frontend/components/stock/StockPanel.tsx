@@ -19,24 +19,44 @@ function ago(iso: string): string {
     return `${Math.round(hours / 24)} days ago`
 }
 
+/** A running sync: signing in and listing orders first, then a bar that fills as each order is read. */
+function SyncProgress({ toRead, read }: { toRead: number | null; read: number }) {
+    if (toRead === null) return <span className="text-muted-foreground">Signing in to the supplier and listing orders...</span>
+    if (toRead === 0) return <span className="text-muted-foreground">No new orders. Finishing up...</span>
+    const percent = Math.round((Math.min(read, toRead) / toRead) * 100)
+    return (
+        <span className="block w-full">
+            <span className="flex justify-between gap-3 text-muted-foreground">
+                <span>Reading order {Math.min(read + 1, toRead)} of {toRead}</span>
+                <span className="tabular-nums">{percent}%</span>
+            </span>
+            <span className="mt-2 block h-2 w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/10"
+                role="progressbar" aria-valuemin={0} aria-valuemax={toRead} aria-valuenow={read} aria-label="Supplier orders read">
+                <span className="block h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 transition-[width] duration-700 ease-out"
+                    style={{ width: `${Math.max(percent, 3)}%` }} />
+            </span>
+        </span>
+    )
+}
+
 /** Stock at a glance on the Catalog screen: sync status, what needs attention, and the actions. */
 export function StockPanel({ overview }: { overview: StockOverview }) {
     const me = useMe()
     const [pasting, setPasting] = React.useState(false)
-    const sync = useAction(() => unwrap(api.POST("/api/v1/supplier/sync")), "Sync started; new orders appear in a minute")
+    const sync = useAction(() => unwrap(api.POST("/api/v1/supplier/sync")), "Fetching orders from the supplier")
     const { sync: status, products_to_match, orders_to_review } = overview
     const counted = overview.items.some((i) => i.counted_on)
 
     return (
         <section className="glass-card animate-pop-in mb-5 p-4">
             <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                     <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Stock and supplier</h2>
                     <p className="mt-1 text-sm">
                         {!status.enabled
                             ? "Orders are pasted by hand. Add the supplier login on the server to fetch them every morning."
                             : status.running
-                                ? "Fetching orders from the supplier..."
+                                ? <SyncProgress toRead={status.orders_to_read} read={status.orders_read} />
                                 : status.last_run_at
                                     ? <>Last checked {ago(status.last_run_at)}{status.last_ok === false && <span className="text-rose-600 dark:text-rose-300">: {status.last_message}</span>}</>
                                     : "Not fetched yet."}
