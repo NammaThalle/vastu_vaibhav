@@ -42,6 +42,7 @@ api.use(redirectOnLogout)
 /** Unwrap an openapi-fetch result, turning API errors into readable exceptions. */
 export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
     const { data, error, response } = await request
+    if (error === undefined && response.status === 204) return data as T  // deleted: no body
     if (error !== undefined || data === undefined) {
         throw new Error(errorMessage(error) ?? `Request failed (${response.status})`)
     }

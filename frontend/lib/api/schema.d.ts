@@ -83,7 +83,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Catalog Item
+         * @description Delete an item that was never used. Supplier products matched to it go back to the
+         *     list of products to match. Items used on a charge, bill, quote or stock count can only be hidden.
+         */
+        delete: operations["delete_catalog_item_api_v1_catalog__item_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -867,6 +872,12 @@ export interface components {
         CatalogItemOut: {
             /** Id */
             id: string;
+            /**
+             * In Use
+             * @description On a charge, bill, quote or stock count, so it can be hidden but not deleted
+             * @default false
+             */
+            in_use: boolean;
             /** Is Active */
             is_active: boolean;
             kind: components["schemas"]["ItemKind"];
@@ -1952,6 +1963,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CatalogItemOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_catalog_item_api_v1_catalog__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

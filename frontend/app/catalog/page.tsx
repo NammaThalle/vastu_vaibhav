@@ -54,9 +54,26 @@ function AddItem({ kind, open, onOpenChange }: { kind: Kind; open: boolean; onOp
     )
 }
 
-/** Tap a price to change it. New prices only apply to charges added from now on. */
+function DeleteItem({ item, open, onOpenChange }: { item: CatalogItem; open: boolean; onOpenChange: (o: boolean) => void }) {
+    const remove = useAction(
+        () => unwrap(api.DELETE("/api/v1/catalog/{item_id}", { params: { path: { item_id: item.id } } })),
+        `${item.name} deleted`,
+    )
+    return (
+        <FormDialog open={open} onOpenChange={onOpenChange} destructive submitLabel="Delete" busy={remove.isPending}
+            title={`Delete ${item.name}${item.size_ml ? ` ${item.size_ml}ml` : ""}?`}
+            description="It has never been used on a charge, quote or stock count, so nothing else changes. Supplier products matched to it go back to the list to match. You can add it again any time."
+            onSubmit={() => remove.mutateAsync(undefined)}>
+            {null}
+        </FormDialog>
+    )
+}
+
+/** Tap a price to change it. New prices only apply to charges added from now on.
+ *  Items never used can be deleted; used ones can only be hidden, since past records need them. */
 function ItemRow({ item, stock }: { item: CatalogItem; stock?: StockItem }) {
     const [editing, setEditing] = React.useState(false)
+    const [deleting, setDeleting] = React.useState(false)
     const [price, setPrice] = React.useState(String(item.unit_price))
     const update = useAction(
         (body: { unit_price?: number; is_active?: boolean }) =>
@@ -93,9 +110,17 @@ function ItemRow({ item, stock }: { item: CatalogItem; stock?: StockItem }) {
                     {rupees(item.unit_price)}
                 </button>
             )}
-            <Button size="sm" variant="ghost" className="text-xs" onClick={() => update.mutate({ is_active: !item.is_active })}>
-                {item.is_active ? "Hide" : "Show"}
-            </Button>
+            {item.in_use ? (
+                <Button size="sm" variant="ghost" className="text-xs" title="Used on past charges, quotes or stock counts, so it can only be hidden"
+                    onClick={() => update.mutate({ is_active: !item.is_active })}>
+                    {item.is_active ? "Hide" : "Show"}
+                </Button>
+            ) : (
+                <Button size="sm" variant="ghost" className="text-xs text-rose-600 hover:text-rose-700 dark:text-rose-300" onClick={() => setDeleting(true)}>
+                    Delete
+                </Button>
+            )}
+            {deleting && <DeleteItem item={item} open={deleting} onOpenChange={setDeleting} />}
         </li>
     )
 }

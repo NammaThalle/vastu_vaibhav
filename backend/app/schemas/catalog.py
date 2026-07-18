@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.models.enums import ItemKind
 from app.schemas.common import ORMModel, Rupees, ShortText
@@ -38,3 +38,4 @@ class CatalogItemOut(ORMModel):
     size_ml: int | None
     unit_price: int
     is_active: bool
+    in_use: bool = Field(False, description="On a charge, bill, quote or stock count, so it can be hidden but not deleted")

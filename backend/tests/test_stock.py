@@ -114,3 +114,29 @@ async def test_sync_needs_a_login(api):
     response = await api.post("/api/v1/supplier/sync")
     assert response.status_code == 400
     assert (await api.get("/api/v1/stock")).json()["sync"]["enabled"] is False
+
+
+async def test_delete_unused_catalog_items_and_only_hide_used_ones(api):
+    order = await paste(api)
+    products = {p["name"]: p for p in (await api.get("/api/v1/supplier/products?unmatched_only=true")).json()}
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    await api.post(f"/api/v1/supplier/products/{products['Toilet Blocker 5ml']['id']}/match",
+                   json={"catalog_item_id": toilet["id"]})
+    assert toilet["in_use"] is False  # matched to a supplier product, but on no bill or count
+
+    # Deleting it sends the supplier product back to the list to match.
+    assert (await api.delete(f"/api/v1/catalog/{toilet['id']}")).status_code == 204
+    assert all(i["id"] != toilet["id"] for i in (await api.get("/api/v1/catalog?include_inactive=true")).json())
+    unmatched = {p["name"] for p in (await api.get("/api/v1/supplier/products?unmatched_only=true")).json()}
+    assert "Toilet Blocker 5ml" in unmatched
+    assert (await api.get(f"/api/v1/supplier/orders/{order['id']}")).status_code == 200
+
+    # Counted stock is history: the item can be hidden but not deleted.
+    opener = await catalog_item(api, "Virtual Door Opener", 5)
+    await api.post("/api/v1/stock/counts", json={"adjusted_on": "2026-11-20",
+                                                  "counts": [{"catalog_item_id": opener["id"], "quantity": 2}]})
+    assert (await catalog_item(api, "Virtual Door Opener", 5))["in_use"] is True
+    refused = await api.delete(f"/api/v1/catalog/{opener['id']}")
+    assert refused.status_code == 409 and "only be hidden" in refused.json()["detail"]
+    hidden = await api.patch(f"/api/v1/catalog/{opener['id']}", json={"is_active": False})
+    assert hidden.status_code == 200 and hidden.json()["in_use"] is True
