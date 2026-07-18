@@ -7,8 +7,6 @@ name: vastu-test
 
 x-api: &api
   image: ${VASTU_API_IMAGE:-vastu-test-api:local}
-  build:
-    context: ../../backend
   env_file: ${VASTU_TEST_DIR:?}/.env
   environment:
     DATABASE_URL: sqlite+aiosqlite:////data/vastu.db
@@ -18,13 +16,17 @@ x-api: &api
     - ${VASTU_TEST_DIR:?}/config:/app/config:ro
 
 services:
+  # migrate uses the image api builds, so it is built once, not twice.
   migrate:
     <<: *api
+    pull_policy: never
     command: ["alembic", "upgrade", "head"]
     restart: "no"
 
   api:
     <<: *api
+    build:
+      context: ../../backend
     restart: "no"
     depends_on:
       migrate:

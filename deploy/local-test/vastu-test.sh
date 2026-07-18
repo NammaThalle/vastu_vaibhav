@@ -57,6 +57,16 @@ refresh() {
     echo "Test data now matches live as of $(date '+%d %b %Y %H:%M')."
 }
 
+# Rebuilding moves the image names to the new build and leaves the old one behind untagged.
+# Remove those, and any release image other than the one now running, so nothing piles up.
+clean_up() {
+    docker image prune -f --filter "label=com.docker.compose.project=vastu-test" >/dev/null
+    local current="${VASTU_API_IMAGE:-} ${VASTU_WEB_IMAGE:-}" image
+    for image in $(docker images --format '{{.Repository}}:{{.Tag}}' "$IMAGES-api" "$IMAGES-web" 2>/dev/null); do
+        [[ " $current " == *" $image "* ]] || docker image rm "$image" >/dev/null 2>&1 || true
+    done
+}
+
 up() {
     ensure_folder
     [[ -f "$VASTU_TEST_DIR/data/vastu.db" ]] || refresh
@@ -66,13 +76,14 @@ up() {
         export DOCKER_DEFAULT_PLATFORM=linux/amd64
         printf 'export VASTU_API_IMAGE=%s VASTU_WEB_IMAGE=%s DOCKER_DEFAULT_PLATFORM=%s\n' \
             "$VASTU_API_IMAGE" "$VASTU_WEB_IMAGE" "$DOCKER_DEFAULT_PLATFORM" > "$STATE"
-        compose pull migrate api web
-        compose up -d --no-build --wait
+        compose pull api web
+        compose up -d --no-build --wait --remove-orphans
     else
         unset VASTU_API_IMAGE VASTU_WEB_IMAGE DOCKER_DEFAULT_PLATFORM
         rm -f "$STATE"
-        compose up -d --build --wait
+        compose up -d --build --wait --remove-orphans
     fi
+    clean_up
     echo
     echo "Test copy running: http://localhost:$VASTU_TEST_PORT"
 }
@@ -83,6 +94,6 @@ case "${1:-}" in
     sync) compose run --rm api python -m app.cli.supplier_sync ;;
     logs) compose logs -f --tail=100 api ;;
     status) compose ps ;;
-    down) compose down ;;
+    down) compose down --remove-orphans; clean_up ;;
     *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
