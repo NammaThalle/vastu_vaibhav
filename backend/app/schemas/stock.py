@@ -21,6 +21,8 @@ class StockItem(BaseModel):
     received: int
     billed: int
     avg_cost: int | None
+    cost_source: Literal["supplier", "bought_at"] | None = Field(
+        description="supplier: average over supplier orders not cancelled; bought_at: the price typed into the catalog")
     margin: int | None
     low: bool
 

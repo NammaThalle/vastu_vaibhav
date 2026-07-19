@@ -140,3 +140,29 @@ async def test_delete_unused_catalog_items_and_only_hide_used_ones(api):
     assert refused.status_code == 409 and "only be hidden" in refused.json()["detail"]
     hidden = await api.patch(f"/api/v1/catalog/{opener['id']}", json={"is_active": False})
     assert hidden.status_code == 200 and hidden.json()["in_use"] is True
+
+
+async def test_cost_comes_from_orders_on_the_way_and_from_the_bought_at_price(api):
+    opener = await catalog_item(api, "Virtual Door Opener", 5)
+    pasted = ("WH/OUT/00120\nDate: 20/11/2026\nPreparation\n"
+              "[Virtual Entry 5ml](https://shop.example.com/shop/virtual-entry-5ml-34)\n"
+              "4.00 Units\n₹ 650\n₹ 2,600\nTotal ₹ 2,600")
+    order = (await api.post("/api/v1/supplier/orders/paste", json={"text": pasted})).json()
+    assert order["status"] == "on_the_way"
+    product = order["lines"][0]["product"]
+    await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"catalog_item_id": opener["id"]})
+
+    # Not received yet: no stock, but the price is already known.
+    opener_level = level((await api.get("/api/v1/stock")).json(), "Virtual Door Opener")
+    assert (opener_level["in_stock"], opener_level["avg_cost"], opener_level["cost_source"]) == (0, 650, "supplier")
+
+    # Bought elsewhere: the price typed into the catalog is the cost.
+    surya = await catalog_item(api, "Surya Pratima")
+    updated = (await api.patch(f"/api/v1/catalog/{surya['id']}", json={"bought_at": 400})).json()
+    assert updated["bought_at"] == 400
+    surya_level = level((await api.get("/api/v1/stock")).json(), "Surya Pratima", size_ml=None)
+    assert (surya_level["avg_cost"], surya_level["cost_source"], surya_level["margin"]) == (400, "bought_at", surya["unit_price"] - 400)
+    assert (await api.patch(f"/api/v1/catalog/{surya['id']}", json={"bought_at": -5})).status_code == 422
+    cleared = (await api.patch(f"/api/v1/catalog/{surya['id']}", json={"bought_at": None})).json()
+    assert cleared["bought_at"] is None
+    assert level((await api.get("/api/v1/stock")).json(), "Surya Pratima", size_ml=None)["avg_cost"] is None

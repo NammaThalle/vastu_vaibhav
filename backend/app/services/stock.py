@@ -4,7 +4,10 @@ stock = last count + bottles received since + added since - removed since - bill
 
 A count taken on a day includes everything dated that day, so only later events move it.
 Without any count, stock starts at zero and can go negative: that is the prompt to count.
-Cost is the average price paid across every received order line for the item.
+Cost is the average price across every supplier order line for the item that is not
+cancelled, received or still on the way: the price is known when the order is placed. Items
+never bought from the supplier (a Surya Pratima from another vendor, say) use the bought-at
+price typed into the catalog instead.
 """
 from collections import defaultdict
 from dataclasses import dataclass
@@ -30,6 +33,7 @@ class StockLevel:
     received: int        # since the last count (or ever, without a count)
     billed: int          # since the last count (or ever)
     avg_cost: int | None
+    cost_source: str | None   # "supplier" orders, the catalog's "bought_at" price, or None
     margin: int | None   # list price minus average cost
     low: bool
 
@@ -58,13 +62,14 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
     cost_qty: dict[str, int] = defaultdict(int)
     rows = await db.execute(
         select(SupplierOrderLine.quantity, SupplierOrderLine.unit_cost, SupplierProduct.catalog_item_id,
-               SupplierOrder.received_on)
+               SupplierOrder.status, SupplierOrder.received_on)
         .join(SupplierProduct, SupplierOrderLine.supplier_product_id == SupplierProduct.id)
         .join(SupplierOrder, SupplierOrderLine.order_id == SupplierOrder.id)
-        .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.RECEIVED,
+        .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status != SupplierOrderStatus.CANCELLED,
                SupplierProduct.catalog_item_id.is_not(None)))
-    for qty, unit_cost, item_id, received_on in rows:
-        received[item_id].append((received_on, qty))
+    for qty, unit_cost, item_id, status, received_on in rows:
+        if status == SupplierOrderStatus.RECEIVED:
+            received[item_id].append((received_on, qty))
         cost_total[item_id] += qty * unit_cost
         cost_qty[item_id] += qty
 
@@ -87,10 +92,15 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
             if later:
                 moved += adj.quantity if adj.kind == AdjustmentKind.ADD else -adj.quantity
         in_stock = (count.quantity if count else 0) + got - sold + moved
-        avg = round(cost_total[item.id] / cost_qty[item.id]) if cost_qty[item.id] else None
+        if cost_qty[item.id]:
+            avg, source = round(cost_total[item.id] / cost_qty[item.id]), "supplier"
+        elif item.bought_at is not None:
+            avg, source = item.bought_at, "bought_at"
+        else:
+            avg, source = None, None
         levels[item.id] = StockLevel(
             catalog_item_id=item.id, in_stock=in_stock, counted_on=since, received=got, billed=sold,
-            avg_cost=avg, margin=item.unit_price - avg if avg is not None else None,
+            avg_cost=avg, cost_source=source, margin=item.unit_price - avg if avg is not None else None,
             low=item.is_active and in_stock <= threshold,
         )
     return levels

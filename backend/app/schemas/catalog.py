@@ -30,6 +30,7 @@ class CatalogItemUpdate(BaseModel):
     name: ShortText | None = None
     unit_price: Rupees | None = None
     is_active: bool | None = None
+    bought_at: Rupees | None = Field(None, description="Cost of one piece when not bought through the supplier; null clears it")
 
 
 class CatalogItemOut(ORMModel):
@@ -39,6 +40,7 @@ class CatalogItemOut(ORMModel):
     size_ml: int | None
     unit_price: int
     is_active: bool
+    bought_at: int | None
     in_use: bool = Field(False, description="On a charge, bill, quote or stock count, so it can be hidden but not deleted")
 
 
