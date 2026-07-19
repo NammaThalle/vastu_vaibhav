@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import DB, get_or_404
 from app.models import CatalogItem, Charge, Client, Property, QuoteLine, StockAdjustment, SupplierProduct
 from app.schemas.catalog import CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, ItemUsage, ItemUse
+from app.services.stock import cost_on, purchase_history
 
 router = APIRouter()
 
@@ -33,7 +34,8 @@ async def list_catalog(db: DB, include_inactive: bool = False) -> list[CatalogIt
 
 @router.get("/{item_id}/usage", response_model=ItemUsage)
 async def item_usage(item_id: str, db: DB) -> ItemUsage:
-    """Every client and property this item was charged to, with the note on each line."""
+    """Every client and property this item was charged to, with the note on each line and what
+    it earned: its price minus the item's cost on the day of the charge."""
     item = await get_or_404(db, CatalogItem, item_id)
     rows = await db.execute(
         select(Charge, Property, Client)
@@ -42,9 +44,16 @@ async def item_usage(item_id: str, db: DB) -> ItemUsage:
         .where(Charge.catalog_item_id == item.id)
         .order_by(Charge.charge_date.desc(), Charge.created_at.desc())
     )
+    purchases = (await purchase_history(db)).get(item.id, [])
+
+    def earned(charge: Charge) -> int | None:
+        cost = cost_on(purchases, charge.charge_date)
+        return None if charge.voided_at or cost is None else (charge.unit_price - cost) * charge.quantity
+
     uses = [ItemUse(charge_id=charge.id, charge_date=charge.charge_date, client_id=client.id, client_name=client.name,
                     property_id=prop.id, property_label=prop.label, quantity=charge.quantity,
-                    unit_price=charge.unit_price, note=charge.note, voided=charge.voided_at is not None)
+                    unit_price=charge.unit_price, note=charge.note, voided=charge.voided_at is not None,
+                    earned=earned(charge))
             for charge, prop, client in rows]
     active = [use for use in uses if not use.voided]
     return ItemUsage(item=out(item, await items_in_use(db)), total_quantity=sum(use.quantity for use in active),

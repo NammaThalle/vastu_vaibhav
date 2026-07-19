@@ -20,10 +20,8 @@ class StockItem(BaseModel):
     counted_on: date | None
     received: int
     billed: int
-    avg_cost: int | None
-    cost_source: Literal["supplier", "bought_at"] | None = Field(
-        description="supplier: average over supplier orders not cancelled; bought_at: the price typed into the catalog")
-    margin: int | None
+    latest_cost: int | None = Field(description="Unit cost in the latest purchase, after its discounts and charges")
+    margin: int | None = Field(description="List price minus latest cost")
     low: bool
 
 
@@ -124,8 +122,9 @@ class SupplierOrderSummary(BaseModel):
     order_date: date
     status: SupplierOrderStatus
     received_on: date | None
+    supplier_name: str
     total: int
-    business_cost: int
+    business_cost: int = Field(description="Matched products, after the order's discounts and charges")
     source: OrderSource
     needs_review: str | None
     unmatched_lines: int
@@ -150,4 +149,20 @@ class SupplierOrderUpdate(BaseModel):
 
 
 class OrderLineUpdate(BaseModel):
-    quantity: int = Field(ge=0, description="Bottles actually kept, e.g. after a return")
+    quantity: int | None = Field(None, ge=0, description="Product lines: bottles actually kept, e.g. after a return")
+    kind: Literal["discount", "charge", "payment"] | None = Field(
+        None, description="Other lines: whether the amount lowers cost, raises it, or is only how the order was paid")
+
+
+class PurchaseLine(BaseModel):
+    catalog_item_id: str
+    quantity: int = Field(gt=0)
+    unit_cost: Rupees
+
+
+class PurchaseCreate(BaseModel):
+    """A purchase from a vendor outside the supplier sync, typed in by hand. Saved as a received order."""
+    vendor: ShortText
+    purchased_on: date
+    reference: ShortText | None = Field(None, description="The vendor's bill number, if there is one")
+    lines: list[PurchaseLine] = Field(min_length=1)

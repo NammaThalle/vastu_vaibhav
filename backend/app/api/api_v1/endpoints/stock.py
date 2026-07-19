@@ -9,17 +9,17 @@ from app.api.deps import DB, get_current_admin, get_or_404
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal
 from app.models import (
-    CatalogItem, StockAdjustment, SupplierOrder, SupplierOrderLine, SupplierProduct, SyncRun,
+    CatalogItem, StockAdjustment, Supplier, SupplierOrder, SupplierOrderLine, SupplierProduct, SyncRun,
 )
 from app.models.enums import AdjustmentKind, ItemKind, OrderLineKind, OrderSource, SupplierOrderStatus
 from app.schemas.stock import (
-    OrderLineUpdate, PastedOrder, ProductMatch, StockAdjustmentCreate, StockCount, StockItem, StockOverview,
+    OrderLineUpdate, PastedOrder, ProductMatch, PurchaseCreate, StockAdjustmentCreate, StockCount, StockItem, StockOverview,
     SupplierDeliveryOut, SupplierOrderDetail, SupplierOrderLineOut, SupplierOrderSummary, SupplierOrderUpdate,
     SupplierProductOut, SyncStatus,
 )
-from app.services.stock import low_stock_level, stock_levels
+from app.services.stock import cost_factor, low_stock_level, stock_levels
 from app.services.supplier.parse import OrderReadError, parse_pasted
-from app.services.supplier.store import DuplicateOrder, save_order
+from app.services.supplier.store import DuplicateOrder, save_order, save_purchase, vendor_named
 from app.services.supplier.sync import SyncBusy, run_sync, start_run
 
 router = APIRouter()
@@ -52,12 +52,14 @@ async def _product_out(db: DB, products: list[SupplierProduct]) -> list[Supplier
     return out
 
 
-def _summary(order: SupplierOrder, products: dict[str, SupplierProduct]) -> dict:
+def _summary(order: SupplierOrder, products: dict[str, SupplierProduct], vendors: dict[str, str]) -> dict:
     product_lines = [line for line in order.lines if line.kind == OrderLineKind.PRODUCT]
+    business = sum(l.amount for l in product_lines if products[l.supplier_product_id].catalog_item_id)
     return dict(
         id=order.id, reference=order.reference, order_date=order.order_date, status=order.status,
-        received_on=order.received_on, total=order.total, source=order.source, needs_review=order.needs_review,
-        business_cost=sum(l.amount for l in product_lines if products[l.supplier_product_id].catalog_item_id),
+        received_on=order.received_on, supplier_name=vendors[order.supplier_id], total=order.total,
+        source=order.source, needs_review=order.needs_review,
+        business_cost=round(business * cost_factor(order.lines)),
         unmatched_lines=sum(1 for l in product_lines if not products[l.supplier_product_id].matched),
         line_count=len(order.lines),
     )
@@ -67,12 +69,16 @@ async def _products_by_id(db: DB) -> dict[str, SupplierProduct]:
     return {p.id: p for p in await db.scalars(select(SupplierProduct))}
 
 
+async def _vendor_names(db: DB) -> dict[str, str]:
+    return dict((await db.execute(select(Supplier.id, Supplier.name))).all())
+
+
 async def _detail(db: DB, order: SupplierOrder) -> SupplierOrderDetail:
     products = await _products_by_id(db)
     used = [products[l.supplier_product_id] for l in order.lines if l.supplier_product_id]
     out = {p.id: p for p in await _product_out(db, list({p.id: p for p in used}.values()))}
     return SupplierOrderDetail(
-        **_summary(order, products), notes=order.notes,
+        **_summary(order, products, await _vendor_names(db)), notes=order.notes,
         lines=[SupplierOrderLineOut(id=l.id, kind=l.kind, description=l.description, quantity=l.quantity,
                                     unit_cost=l.unit_cost, amount=l.amount,
                                     product=out.get(l.supplier_product_id)) for l in order.lines],
@@ -142,9 +148,9 @@ async def adjust_stock(body: StockAdjustmentCreate, db: DB) -> dict:
 
 @router.get("/supplier/orders", response_model=list[SupplierOrderSummary])
 async def list_orders(db: DB) -> list[SupplierOrderSummary]:
-    products = await _products_by_id(db)
+    products, vendors = await _products_by_id(db), await _vendor_names(db)
     orders = await db.scalars(select(SupplierOrder).order_by(SupplierOrder.order_date.desc(), SupplierOrder.reference.desc()))
-    return [SupplierOrderSummary(**_summary(o, products)) for o in orders]
+    return [SupplierOrderSummary(**_summary(o, products, vendors)) for o in orders]
 
 
 @router.get("/supplier/orders/{order_id}", response_model=SupplierOrderDetail)
@@ -181,12 +187,33 @@ async def update_order(order_id: str, body: SupplierOrderUpdate, db: DB) -> Supp
 
 @router.patch("/supplier/order-lines/{line_id}", response_model=SupplierOrderDetail)
 async def update_line(line_id: str, body: OrderLineUpdate, db: DB) -> SupplierOrderDetail:
+    """Correct a product line's quantity, or say what a money line is (discount, charge or payment)."""
     line = await get_or_404(db, SupplierOrderLine, line_id)
-    if line.kind != OrderLineKind.PRODUCT:
-        raise HTTPException(status_code=400, detail="Only product lines have a quantity to correct")
-    line.quantity = body.quantity
+    is_product = line.kind == OrderLineKind.PRODUCT
+    if body.quantity is not None:
+        if not is_product:
+            raise HTTPException(status_code=400, detail="Only product lines have a quantity to correct")
+        line.quantity = body.quantity
+    if body.kind is not None:
+        if is_product:
+            raise HTTPException(status_code=400, detail="A product line stays a product")
+        line.kind = OrderLineKind(body.kind)
     await db.commit()
     return await _detail(db, await get_or_404(db, SupplierOrder, line.order_id))
+
+
+@router.post("/supplier/purchases", response_model=SupplierOrderDetail, status_code=201)
+async def record_purchase(body: PurchaseCreate, db: DB) -> SupplierOrderDetail:
+    """A purchase from another vendor (a Surya Pratima, say): adds stock and gives the item a dated cost."""
+    lines = []
+    for line in body.lines:
+        item = await get_or_404(db, CatalogItem, line.catalog_item_id)
+        if item.kind != ItemKind.REMEDY:
+            raise HTTPException(status_code=400, detail=f"{item.name} is a service; only remedies are bought")
+        lines.append((item, line.quantity, line.unit_cost))
+    order = await save_purchase(db, await vendor_named(db, body.vendor), body.purchased_on, body.reference, lines)
+    await db.commit()
+    return await _detail(db, await get_or_404(db, SupplierOrder, order.id))
 
 
 # Supplier products

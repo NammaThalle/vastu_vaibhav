@@ -17,7 +17,6 @@ class CatalogItem(IdMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("kind", "name", "size_ml"),
         CheckConstraint("unit_price >= 0", name="unit_price_non_negative"),
-        CheckConstraint("bought_at IS NULL OR bought_at >= 0", name="bought_at_non_negative"),
         CheckConstraint(
             "(kind = 'remedy' AND (size_ml IS NULL OR size_ml IN (5, 15))) OR (kind = 'service' AND size_ml IS NULL)",
             name="size_ml_matches_kind",
@@ -29,6 +28,3 @@ class CatalogItem(IdMixin, TimestampMixin, Base):
     size_ml: Mapped[int | None] = mapped_column(Integer)
     unit_price: Mapped[int] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
-    # What one piece cost, for remedies bought outside the supplier sync. Supplier orders,
-    # when there are any, give the cost instead.
-    bought_at: Mapped[int | None] = mapped_column(Integer)

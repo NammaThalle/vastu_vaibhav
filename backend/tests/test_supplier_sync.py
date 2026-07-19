@@ -5,7 +5,6 @@ from pathlib import Path
 import httpx
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models import SupplierOrder, SyncRun
 from app.services.supplier.client import PortalClient
@@ -55,15 +54,6 @@ class FakePortal:
         if path in pages:
             return httpx.Response(200, text=page(pages[path]))
         return httpx.Response(404, text="not found")
-
-
-@pytest.fixture
-async def db(api):
-    engine = create_async_engine(api.db_url.replace("sqlite://", "sqlite+aiosqlite://"))
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
-    async with sessions() as session:
-        yield session
-    await engine.dispose()
 
 
 def client(portal: FakePortal, password: str = "right", login: str = "buyer@example.com") -> PortalClient:

@@ -39,7 +39,7 @@ async def test_paste_then_match_products(api):
     overview = (await api.get("/api/v1/stock")).json()
     assert overview["products_to_match"] == 0
     toilet_level = level(overview, "Toilet Blocker")
-    assert (toilet_level["in_stock"], toilet_level["avg_cost"], toilet_level["margin"]) == (4, 600, 900)
+    assert (toilet_level["in_stock"], toilet_level["latest_cost"], toilet_level["margin"]) == (4, 600, 900)
 
 
 async def test_pasting_the_same_delivery_twice_is_refused(api):
@@ -142,27 +142,89 @@ async def test_delete_unused_catalog_items_and_only_hide_used_ones(api):
     assert hidden.status_code == 200 and hidden.json()["in_use"] is True
 
 
-async def test_cost_comes_from_orders_on_the_way_and_from_the_bought_at_price(api):
+async def test_cost_comes_from_orders_on_the_way_too(api):
     opener = await catalog_item(api, "Virtual Door Opener", 5)
     pasted = ("WH/OUT/00120\nDate: 20/11/2026\nPreparation\n"
               "[Virtual Entry 5ml](https://shop.example.com/shop/virtual-entry-5ml-34)\n"
               "4.00 Units\n₹ 650\n₹ 2,600\nTotal ₹ 2,600")
     order = (await api.post("/api/v1/supplier/orders/paste", json={"text": pasted})).json()
-    assert order["status"] == "on_the_way"
+    assert order["status"] == "on_the_way" and order["supplier_name"] == "Grace Mystics"
     product = order["lines"][0]["product"]
     await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"catalog_item_id": opener["id"]})
 
     # Not received yet: no stock, but the price is already known.
     opener_level = level((await api.get("/api/v1/stock")).json(), "Virtual Door Opener")
-    assert (opener_level["in_stock"], opener_level["avg_cost"], opener_level["cost_source"]) == (0, 650, "supplier")
+    assert (opener_level["in_stock"], opener_level["latest_cost"]) == (0, 650)
 
-    # Bought elsewhere: the price typed into the catalog is the cost.
+
+async def _order(db, reference, day, lines):
+    """Save an order the way the sync does: (description, quantity, unit price, product number or None)."""
+    from datetime import date
+    from decimal import Decimal
+    from app.models.enums import OrderSource
+    from app.services.supplier.parse import ParsedLine, ParsedOrder
+    from app.services.supplier.store import save_order
+    parsed = [ParsedLine(name, qty, Decimal(price), Decimal(qty * price), product_ref=ref) for name, qty, price, ref in lines]
+    order, _ = await save_order(db, ParsedOrder(reference=reference, order_date=date.fromisoformat(day),
+                                                total=sum(l.amount for l in parsed), lines=parsed), OrderSource.SYNC)
+    await db.commit()
+    return order
+
+
+async def test_discounts_spread_over_products_and_payments_do_not(api, db):
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    await _order(db, "S00100", "2026-06-01", [("Toilet Blocker 5ml", 10, 600, "36")])
+    order = await _order(db, "S00200", "2026-09-01", [
+        ("Toilet Blocker 5ml", 8, 650, "36"), ("Pendulum Board", 1, 800, "99"),
+        ("10% on your order", 1, -600, None), ("Standard delivery", 1, 0, None), ("Pay with eWallet", 1, -1000, None)])
+    products = {p["name"]: p for p in (await api.get("/api/v1/supplier/products")).json()}
+    await api.post(f"/api/v1/supplier/products/{products['Toilet Blocker 5ml']['id']}/match", json={"catalog_item_id": toilet["id"]})
+    await api.post(f"/api/v1/supplier/products/{products['Pendulum Board']['id']}/match", json={"not_for_business": True})
+
+    detail = (await api.get(f"/api/v1/supplier/orders/{order.id}")).json()
+    assert [l["kind"] for l in detail["lines"]] == ["product", "product", "discount", "charge", "payment"]
+    # 600 off 6,000 of products is 10%: each 650 bottle really cost 585. The wallet only paid for it.
+    assert level((await api.get("/api/v1/stock")).json(), "Toilet Blocker")["latest_cost"] == 585
+    assert detail["business_cost"] == 8 * 585
+
+    # A "discount" that was really paid from an advance: mark it as a payment and the cost is the list price.
+    discount = next(l for l in detail["lines"] if l["kind"] == "discount")
+    changed = (await api.patch(f"/api/v1/supplier/order-lines/{discount['id']}", json={"kind": "payment"})).json()
+    assert changed["business_cost"] == 8 * 650
+    assert level((await api.get("/api/v1/stock")).json(), "Toilet Blocker")["latest_cost"] == 650
+    product_line = detail["lines"][0]
+    assert (await api.patch(f"/api/v1/supplier/order-lines/{product_line['id']}", json={"kind": "charge"})).status_code == 400
+    assert (await api.patch(f"/api/v1/supplier/order-lines/{discount['id']}", json={"quantity": 2})).status_code == 400
+
+    # A sale earns its price minus the cost on its own date: 600 before the September order, 650 after.
+    pid = (await new_client(api))["properties"][0]["id"]
+    for day in ("2026-07-10", "2026-10-10"):
+        await api.post(f"/api/v1/properties/{pid}/charges", json={"charge_date": day, "lines": [
+            {"catalog_item_id": toilet["id"], "quantity": 2, "unit_price": 1500}]})
+    usage = (await api.get(f"/api/v1/catalog/{toilet['id']}/usage")).json()
+    assert [(u["charge_date"], u["earned"]) for u in usage["uses"]] == [("2026-10-10", 1700), ("2026-07-10", 1800)]
+
+
+async def test_purchase_from_another_vendor(api):
     surya = await catalog_item(api, "Surya Pratima")
-    updated = (await api.patch(f"/api/v1/catalog/{surya['id']}", json={"bought_at": 400})).json()
-    assert updated["bought_at"] == 400
+    body = {"vendor": "Murti Kendra ", "purchased_on": "2026-11-10", "lines": [
+        {"catalog_item_id": surya["id"], "quantity": 3, "unit_cost": 400}]}
+    first = (await api.post("/api/v1/supplier/purchases", json=body))
+    assert first.status_code == 201, first.text
+    first = first.json()
+    assert (first["supplier_name"], first["reference"], first["status"], first["received_on"], first["source"]) == (
+        "Murti Kendra", "Bought 10 Nov 2026", "received", "2026-11-10", "manual")
+    assert first["unmatched_lines"] == 0 and first["business_cost"] == 1200
+
+    # Same vendor in other capitals, same day: one vendor, a second reference, and the newer price.
+    second = (await api.post("/api/v1/supplier/purchases", json={**body, "vendor": "murti kendra", "lines": [
+        {"catalog_item_id": surya["id"], "quantity": 1, "unit_cost": 450}]})).json()
+    assert (second["supplier_name"], second["reference"]) == ("Murti Kendra", "Bought 10 Nov 2026 (2)")
     surya_level = level((await api.get("/api/v1/stock")).json(), "Surya Pratima", size_ml=None)
-    assert (surya_level["avg_cost"], surya_level["cost_source"], surya_level["margin"]) == (400, "bought_at", surya["unit_price"] - 400)
-    assert (await api.patch(f"/api/v1/catalog/{surya['id']}", json={"bought_at": -5})).status_code == 422
-    cleared = (await api.patch(f"/api/v1/catalog/{surya['id']}", json={"bought_at": None})).json()
-    assert cleared["bought_at"] is None
-    assert level((await api.get("/api/v1/stock")).json(), "Surya Pratima", size_ml=None)["avg_cost"] is None
+    assert (surya_level["in_stock"], surya_level["latest_cost"]) == (4, 450)
+    assert (await api.get("/api/v1/stock")).json()["products_to_match"] == 0
+
+    service = await catalog_item(api, "Site Inspection")
+    refused = await api.post("/api/v1/supplier/purchases", json={**body, "lines": [
+        {"catalog_item_id": service["id"], "quantity": 1, "unit_cost": 10}]})
+    assert refused.status_code == 400

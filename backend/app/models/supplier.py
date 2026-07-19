@@ -80,13 +80,14 @@ class SupplierOrder(IdMixin, TimestampMixin, Base):
 
 class SupplierOrderLine(IdMixin, Base):
     """A line of a supplier order. Product lines point at the supplier product; the catalog
-    item comes from that product's match, so matching a product once fixes every order."""
+    item comes from that product's match, so matching a product once fixes every order.
+    Other lines (discount, charge, payment) are money only, kept as one line with its amount."""
 
     __tablename__ = "supplier_order_lines"
     __table_args__ = (
         CheckConstraint(
             "(kind = 'product' AND supplier_product_id IS NOT NULL AND quantity >= 0 AND unit_cost >= 0)"
-            " OR (kind = 'extra' AND supplier_product_id IS NULL)",
+            " OR (kind != 'product' AND supplier_product_id IS NULL)",
             name="product_or_extra",
         ),
     )
