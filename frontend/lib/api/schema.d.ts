@@ -890,6 +890,8 @@ export interface components {
         };
         /** CatalogItemOut */
         CatalogItemOut: {
+            /** Bought At */
+            bought_at: number | null;
             /** Id */
             id: string;
             /**
@@ -910,6 +912,11 @@ export interface components {
         };
         /** CatalogItemUpdate */
         CatalogItemUpdate: {
+            /**
+             * Bought At
+             * @description Cost of one piece when not bought through the supplier; null clears it
+             */
+            bought_at?: number | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -1561,6 +1568,11 @@ export interface components {
             billed: number;
             /** Catalog Item Id */
             catalog_item_id: string;
+            /**
+             * Cost Source
+             * @description supplier: average over supplier orders not cancelled; bought_at: the price typed into the catalog
+             */
+            cost_source: ("supplier" | "bought_at") | null;
             /** Counted On */
             counted_on: string | null;
             /** In Stock */

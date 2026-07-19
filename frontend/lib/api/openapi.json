@@ -186,6 +186,17 @@
       },
       "CatalogItemOut": {
         "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bought At"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -230,6 +241,7 @@
           "size_ml",
           "unit_price",
           "is_active",
+          "bought_at",
           "in_use"
         ],
         "title": "CatalogItemOut",
@@ -237,6 +249,20 @@
       },
       "CatalogItemUpdate": {
         "properties": {
+          "bought_at": {
+            "anyOf": [
+              {
+                "description": "Whole rupees",
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cost of one piece when not bought through the supplier; null clears it",
+            "title": "Bought At"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -2292,6 +2318,22 @@
             "title": "Catalog Item Id",
             "type": "string"
           },
+          "cost_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "supplier",
+                  "bought_at"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "supplier: average over supplier orders not cancelled; bought_at: the price typed into the catalog",
+            "title": "Cost Source"
+          },
           "counted_on": {
             "anyOf": [
               {
@@ -2362,6 +2404,7 @@
           "received",
           "billed",
           "avg_cost",
+          "cost_source",
           "margin",
           "low"
         ],
