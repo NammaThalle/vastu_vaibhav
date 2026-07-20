@@ -8,6 +8,12 @@ Status: built on 28 Nov 2026. Changes from this plan, decided while building aga
 - Extras (delivery, wallet credit) are kept as money-only lines so every order still adds up to its total.
 - Test pages are synthetic copies of the portal's structure; the repository is public, so real pages stay out of it.
 
+Cost decisions, agreed on 28 Nov 2026 after testing on live orders:
+
+- Cost on the Catalog is the latest purchase price per unit, not a lifetime average: after a price rise, old cheap orders would otherwise keep the number low. Earnings on a sale use the cost on the sale's date, so past earnings never change when prices do.
+- Order discounts lower cost, spread over the order's products by amount. Lines that are only how an order was paid are typed "payment" and leave cost alone. A prepaid advance with the supplier shows on its orders as "Discount"; those lines are retyped as payments, and a voucher that moved the rest of it into the eWallet is marked not for business. The advance itself is not tracked as a balance.
+- Purchases from other vendors (Surya Kiran, Surya Pratima) are recorded as orders typed in by hand, not as a price on the catalog item, so they keep a history and add stock.
+
 ## Goal
 
 Know how many bottles of each remedy are in hand and what each one earns, without typing stock numbers in. Stock comes in from supplier orders, which are read from the supplier site automatically every day. Stock goes out when a remedy is added to a bill.

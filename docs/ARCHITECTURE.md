@@ -39,8 +39,8 @@ User, SyncRun
 | `payments` | Money received, with method, date, reference, and a receipt number unique within the financial year. |
 | `bills`, `bill_lines` | A numbered bill: a frozen copy of the property's charges and the amount paid on the day it was issued. Later edits never change it; a new bill is issued instead. |
 | `quotes`, `quote_lines` | A numbered quote. Accepting it copies its lines into `charges`; declining keeps it on record. |
-| `suppliers`, `supplier_products` | Where remedies are bought, and each product as the supplier sells it (keyed by the supplier's product number), matched once to a catalog remedy or marked not for business. |
-| `supplier_orders`, `supplier_order_lines`, `supplier_deliveries` | An order with what was paid per line (extras such as delivery or wallet credit kept as money-only lines) and its deliveries and returns. Received once every delivery has shipped. |
+| `suppliers`, `supplier_products` | Where remedies are bought (the synced supplier, and any other vendor named on a purchase), and each product as the vendor sells it, matched once to a catalog remedy or marked not for business. |
+| `supplier_orders`, `supplier_order_lines`, `supplier_deliveries` | A purchase: synced, pasted or typed in by hand. Product lines, plus money lines typed discount (lowers cost), charge (adds to cost) or payment (eWallet, an advance: how it was paid, no effect on cost). Deliveries and returns for synced orders; received once every delivery has shipped. |
 | `stock_adjustments` | Stock counts (set the number on a date) and corrections (add, remove). |
 | `sync_runs` | Each supplier sync, for the status line and to stop two at once. |
 | `users` | Sign-in accounts. The first account is the admin; only the admin can add or block users. |
@@ -109,10 +109,12 @@ All routes are under `/api/v1` and need a signed-in user, except login.
 | `GET /properties/{id}/report.pdf` | Consultation report: summary, remedies with where they go, visit observations; no prices |
 | `GET /stock`, `POST /stock/counts`, `POST /stock/adjustments` | Stock, cost and margin per remedy; record a count or a correction |
 | `GET /supplier/orders`, `GET, PATCH /supplier/orders/{id}`, `POST /supplier/orders/paste` | Supplier orders; mark received or cancelled; read a pasted order |
-| `PATCH /supplier/order-lines/{id}` | Correct a quantity, for example after a return |
+| `PATCH /supplier/order-lines/{id}` | Correct a product line's quantity (after a return), or set a money line's type |
+| `POST /supplier/purchases` | Record a purchase from another vendor; saved as a received order |
 | `GET /supplier/products`, `POST /supplier/products/{id}/match` | Products waiting to be matched; match to a remedy, a new catalog item, or not for business |
 | `POST /supplier/sync` | Admin: fetch supplier orders now |
-| `GET, POST /catalog`, `PATCH /catalog/{id}` | Price list; add items; change price or hide |
+| `GET, POST /catalog`, `PATCH, DELETE /catalog/{id}` | Price list; add items; change price or hide; delete an item never used |
+| `GET /catalog/{id}/usage` | Every client and property an item was charged to, with notes and what each sale earned |
 | `GET /users`, `PATCH /users/{id}`, `POST /register` | Admin only after the first account |
 
 OpenAPI docs: `/api/docs`.
@@ -123,7 +125,7 @@ A Next.js static export: plain HTML and JavaScript served by Caddy, with no Node
 
 - `lib/api/schema.d.ts` is generated from the backend's OpenAPI schema; `lib/api/client.ts` wraps `openapi-fetch`, so every request and response is type-checked against the real API.
 - `lib/queries.ts` holds the React Query hooks. Any change invalidates all queries, since a single payment moves numbers on several screens.
-- Pages: `/` (home), `/clients`, `/clients/new`, `/client?id=`, `/property?id=`, `/catalog`, `/settings`, `/login`. Detail pages use query parameters because a static export cannot generate a page per ID.
+- Pages: `/` (home), `/clients`, `/clients/new`, `/client?id=`, `/property?id=`, `/catalog`, `/catalog/item?id=`, `/supplier`, `/supplier/order?id=`, `/supplier/match`, `/stock/count`, `/settings`, `/login`. Detail pages use query parameters because a static export cannot generate a page per ID.
 - Layout: top navigation on wide screens, bottom tab bar on phones. Forms open in dialogs with large touch targets.
 
 ## Documents
@@ -136,7 +138,14 @@ PDFs are rendered on the server: Jinja2 fills an HTML template in `app/documents
 
 ## Stock and supplier orders
 
-Stock is derived like balances: last count + bottles received since + added - removed - billed since (`app/services/stock.py`). A count includes everything dated that day. Cost is the average price paid across received order lines.
+Stock is derived like balances: last count + bottles received since + added - removed - billed since (`app/services/stock.py`). A count includes everything dated that day.
+
+Cost follows one rule: every purchase is a dated order line, and cost is worked out from those lines, never typed in or stored.
+
+- An order's discount and charge lines are spread over its products in proportion to their amounts. Payment lines change nothing: paying from an advance or the eWallet does not make goods cheaper. The supplier site shows advance payments as "Discount", so the user retypes those lines as payments.
+- The cost of an item on a day is its unit cost in the latest purchase ordered on or before that day (cancelled orders left out, orders on the way included). The Catalog shows today's; a sale earns its own price minus the cost on its date (`GET /catalog/{id}/usage`).
+- Selling prices need no history of their own: every charge keeps the price it was sold at.
+- Purchases from other vendors go through the same tables (`POST /supplier/purchases`), so they add stock and dated costs like synced orders.
 
 Supplier orders come from the supplier's Odoo customer portal (`app/services/supplier/`):
 
