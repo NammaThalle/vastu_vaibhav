@@ -70,32 +70,11 @@ function DeleteItem({ item, open, onOpenChange }: { item: CatalogItem; open: boo
     )
 }
 
-/** What one piece cost, for remedies bought outside the supplier (a Surya Pratima from another vendor). */
-function BoughtAtDialog({ item, onOpenChange }: { item: CatalogItem; onOpenChange: (o: boolean) => void }) {
-    const [cost, setCost] = React.useState(item.bought_at == null ? "" : String(item.bought_at))
-    const save = useAction(
-        () => unwrap(api.PATCH("/api/v1/catalog/{item_id}", {
-            params: { path: { item_id: item.id } }, body: { bought_at: cost === "" ? null : Number(cost) },
-        })),
-        "Cost saved",
-    )
-    return (
-        <FormDialog open onOpenChange={onOpenChange} title={`What did ${item.name} cost you?`}
-            description="The price you paid for one piece, for things not bought through the supplier. Leave it empty to clear it."
-            busy={save.isPending} onSubmit={() => save.mutateAsync(undefined)}>
-            <Field label="Bought at (one piece)">
-                <Input type="number" inputMode="numeric" min={0} step={1} autoFocus value={cost} onChange={(e) => setCost(e.target.value)} />
-            </Field>
-        </FormDialog>
-    )
-}
-
 /** Tap a price to change it. New prices only apply to charges added from now on.
  *  Items never used can be deleted; used ones can only be hidden, since past records need them. */
 function ItemRow({ item, stock }: { item: CatalogItem; stock?: StockItem }) {
     const [editing, setEditing] = React.useState(false)
     const [deleting, setDeleting] = React.useState(false)
-    const [costing, setCosting] = React.useState(false)
     const [price, setPrice] = React.useState(String(item.unit_price))
     const update = useAction(
         (body: { unit_price?: number; is_active?: boolean }) =>
@@ -118,14 +97,12 @@ function ItemRow({ item, stock }: { item: CatalogItem; stock?: StockItem }) {
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <span>{item.size_ml ? `${item.size_ml}ml bottle` : "Per piece"}</span>
                         {stock && <StockBadge inStock={stock.in_stock} low={stock.low} counted={Boolean(stock.counted_on)} />}
-                        {stock?.cost_source === "supplier" ? (
-                            <span>cost {rupees(stock.avg_cost ?? 0)} · earns <span className="font-medium text-emerald-700 dark:text-emerald-300">{rupees(stock.margin ?? 0)}</span></span>
+                        {stock?.latest_cost != null ? (
+                            <span title="Latest purchase, after its discounts">
+                                cost {rupees(stock.latest_cost)} · earns <span className="font-medium text-emerald-700 dark:text-emerald-300">{rupees(stock.margin ?? 0)}</span>
+                            </span>
                         ) : (
-                            <button onClick={() => setCosting(true)} className="underline-offset-2 hover:underline">
-                                {stock?.avg_cost != null
-                                    ? <>bought at {rupees(stock.avg_cost)} · earns <span className="font-medium text-emerald-700 dark:text-emerald-300">{rupees(stock.margin ?? 0)}</span></>
-                                    : <span className="text-primary">add cost</span>}
-                            </button>
+                            <span>no purchase yet</span>
                         )}
                     </div>
                 )}
@@ -151,7 +128,6 @@ function ItemRow({ item, stock }: { item: CatalogItem; stock?: StockItem }) {
                 </Button>
             )}
             {deleting && <DeleteItem item={item} open={deleting} onOpenChange={setDeleting} />}
-            {costing && <BoughtAtDialog item={item} onOpenChange={setCosting} />}
         </li>
     )
 }

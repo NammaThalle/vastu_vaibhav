@@ -26,8 +26,12 @@ function UseLine({ use }: { use: ItemUse }) {
                 {use.note ? <span className="font-medium">{use.note}</span> : <span className="text-muted-foreground">No note</span>}
                 {use.voided && <span className="ml-2 text-xs no-underline">voided</span>}
             </span>
-            <span className="shrink-0 tabular-nums">
+            <span className="shrink-0 text-right tabular-nums">
                 {use.quantity} x {rupees(use.unit_price)}
+                {use.earned != null && (
+                    <span className={cn("block text-xs", use.earned < 0 ? "text-rose-600 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300")}
+                        title="Price minus the cost on this date">earned {rupees(use.earned)}</span>
+                )}
             </span>
         </li>
     )

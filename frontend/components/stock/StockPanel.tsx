@@ -98,7 +98,7 @@ export function StockPanel({ overview }: { overview: StockOverview }) {
                     <Link href="/stock/count"><ListChecks className="h-4 w-4" /> Count stock</Link>
                 </Button>
                 <Button asChild variant="outline" className="h-12 flex-col gap-0.5 rounded-2xl text-xs">
-                    <Link href="/supplier"><Truck className="h-4 w-4" /> Orders</Link>
+                    <Link href="/supplier"><Truck className="h-4 w-4" /> Purchases</Link>
                 </Button>
             </div>
             {pasting && <PasteOrderDialog onOpenChange={setPasting} />}

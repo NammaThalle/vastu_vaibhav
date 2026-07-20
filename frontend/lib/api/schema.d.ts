@@ -107,7 +107,8 @@ export interface paths {
         };
         /**
          * Item Usage
-         * @description Every client and property this item was charged to, with the note on each line.
+         * @description Every client and property this item was charged to, with the note on each line and what
+         *     it earned: its price minus the item's cost on the day of the charge.
          */
         get: operations["item_usage_api_v1_catalog__item_id__usage_get"];
         put?: never;
@@ -651,7 +652,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Line */
+        /**
+         * Update Line
+         * @description Correct a product line's quantity, or say what a money line is (discount, charge or payment).
+         */
         patch: operations["update_line_api_v1_supplier_order_lines__line_id__patch"];
         trace?: never;
     };
@@ -741,6 +745,26 @@ export interface paths {
          * @description Remember what a supplier product is. Applies to every order, past and future.
          */
         post: operations["match_product_api_v1_supplier_products__product_id__match_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Purchase
+         * @description A purchase from another vendor (a Surya Pratima, say): adds stock and gives the item a dated cost.
+         */
+        post: operations["record_purchase_api_v1_supplier_purchases_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -890,8 +914,6 @@ export interface components {
         };
         /** CatalogItemOut */
         CatalogItemOut: {
-            /** Bought At */
-            bought_at: number | null;
             /** Id */
             id: string;
             /**
@@ -912,11 +934,6 @@ export interface components {
         };
         /** CatalogItemUpdate */
         CatalogItemUpdate: {
-            /**
-             * Bought At
-             * @description Cost of one piece when not bought through the supplier; null clears it
-             */
-            bought_at?: number | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -1185,6 +1202,11 @@ export interface components {
             client_id: string;
             /** Client Name */
             client_name: string;
+            /**
+             * Earned
+             * @description Price on this line minus the cost on its date, times quantity; None when voided or bought before any recorded purchase
+             */
+            earned: number | null;
             /** Note */
             note: string | null;
             /** Property Id */
@@ -1223,16 +1245,23 @@ export interface components {
         };
         /**
          * OrderLineKind
+         * @description What a line of a supplier order is. Only products are stock; the rest is money on the
+         *     order, and its kind says whether it changes what the products cost.
          * @enum {string}
          */
-        OrderLineKind: "product" | "extra";
+        OrderLineKind: "product" | "discount" | "charge" | "payment";
         /** OrderLineUpdate */
         OrderLineUpdate: {
             /**
-             * Quantity
-             * @description Bottles actually kept, e.g. after a return
+             * Kind
+             * @description Other lines: whether the amount lowers cost, raises it, or is only how the order was paid
              */
-            quantity: number;
+            kind?: ("discount" | "charge" | "payment") | null;
+            /**
+             * Quantity
+             * @description Product lines: bottles actually kept, e.g. after a return
+             */
+            quantity?: number | null;
         };
         /**
          * OrderSource
@@ -1459,6 +1488,38 @@ export interface components {
             recommendations: string | null;
             summary: components["schemas"]["Summary"];
         };
+        /**
+         * PurchaseCreate
+         * @description A purchase from a vendor outside the supplier sync, typed in by hand. Saved as a received order.
+         */
+        PurchaseCreate: {
+            /** Lines */
+            lines: components["schemas"]["PurchaseLine"][];
+            /**
+             * Purchased On
+             * Format: date
+             */
+            purchased_on: string;
+            /**
+             * Reference
+             * @description The vendor's bill number, if there is one
+             */
+            reference?: string | null;
+            /** Vendor */
+            vendor: string;
+        };
+        /** PurchaseLine */
+        PurchaseLine: {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Unit Cost
+             * @description Whole rupees
+             */
+            unit_cost: number;
+        };
         /** QuoteAccept */
         QuoteAccept: {
             /**
@@ -1562,26 +1623,27 @@ export interface components {
         };
         /** StockItem */
         StockItem: {
-            /** Avg Cost */
-            avg_cost: number | null;
             /** Billed */
             billed: number;
             /** Catalog Item Id */
             catalog_item_id: string;
-            /**
-             * Cost Source
-             * @description supplier: average over supplier orders not cancelled; bought_at: the price typed into the catalog
-             */
-            cost_source: ("supplier" | "bought_at") | null;
             /** Counted On */
             counted_on: string | null;
             /** In Stock */
             in_stock: number;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Latest Cost
+             * @description Unit cost in the latest purchase, after its discounts and charges
+             */
+            latest_cost: number | null;
             /** Low */
             low: boolean;
-            /** Margin */
+            /**
+             * Margin
+             * @description List price minus latest cost
+             */
             margin: number | null;
             /** Name */
             name: string;
@@ -1630,7 +1692,10 @@ export interface components {
         };
         /** SupplierOrderDetail */
         SupplierOrderDetail: {
-            /** Business Cost */
+            /**
+             * Business Cost
+             * @description Matched products, after the order's discounts and charges
+             */
             business_cost: number;
             /** Deliveries */
             deliveries: components["schemas"]["SupplierDeliveryOut"][];
@@ -1655,6 +1720,8 @@ export interface components {
             reference: string;
             source: components["schemas"]["OrderSource"];
             status: components["schemas"]["SupplierOrderStatus"];
+            /** Supplier Name */
+            supplier_name: string;
             /** Total */
             total: number;
             /** Unmatched Lines */
@@ -1682,7 +1749,10 @@ export interface components {
         SupplierOrderStatus: "on_the_way" | "received" | "cancelled";
         /** SupplierOrderSummary */
         SupplierOrderSummary: {
-            /** Business Cost */
+            /**
+             * Business Cost
+             * @description Matched products, after the order's discounts and charges
+             */
             business_cost: number;
             /** Id */
             id: string;
@@ -1701,6 +1771,8 @@ export interface components {
             reference: string;
             source: components["schemas"]["OrderSource"];
             status: components["schemas"]["SupplierOrderStatus"];
+            /** Supplier Name */
+            supplier_name: string;
             /** Total */
             total: number;
             /** Unmatched Lines */
@@ -3328,6 +3400,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierProductOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_purchase_api_v1_supplier_purchases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierOrderDetail"];
                 };
             };
             /** @description Validation Error */

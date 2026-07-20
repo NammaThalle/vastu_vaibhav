@@ -34,6 +34,35 @@ function QuantityDialog({ line, onOpenChange }: { line: SupplierOrderLine; onOpe
     )
 }
 
+const MONEY_KINDS = {
+    discount: "Discount: lowers cost",
+    charge: "Charge: adds to cost",
+    payment: "Paid from advance or wallet",
+} as const
+type MoneyKind = keyof typeof MONEY_KINDS
+
+/** What a money line does to the cost of the order's remedies; the supplier site calls advance payments "Discount". */
+function MoneyKindMenu({ line }: { line: SupplierOrderLine }) {
+    const change = useAction(
+        (kind: MoneyKind) => unwrap(api.PATCH("/api/v1/supplier/order-lines/{line_id}", { params: { path: { line_id: line.id } }, body: { kind } })),
+        "Line updated",
+    )
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <button className="press rounded-full border border-amber-900/10 bg-white/50 px-2 py-0.5 text-xs text-muted-foreground dark:border-white/10 dark:bg-white/[0.04]">
+                    {MONEY_KINDS[line.kind as MoneyKind]}
+                </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+                {(Object.keys(MONEY_KINDS) as MoneyKind[]).map((kind) => (
+                    <DropdownMenuItem key={kind} disabled={kind === line.kind} onSelect={() => change.mutate(kind)}>{MONEY_KINDS[kind]}</DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    )
+}
+
 function OrderMenu({ order }: { order: SupplierOrderDetail }) {
     const update = useAction(
         (body: { status?: "on_the_way" | "received" | "cancelled"; received_on?: string; review_done?: boolean }) =>
@@ -87,12 +116,12 @@ function OrderView({ id }: { id: string }) {
 
     return (
         <>
-            <Link href="/supplier" className="mb-2 inline-flex items-center text-sm text-muted-foreground"><ChevronLeft className="h-4 w-4" /> Supplier orders</Link>
+            <Link href="/supplier" className="mb-2 inline-flex items-center text-sm text-muted-foreground"><ChevronLeft className="h-4 w-4" /> Purchases</Link>
             <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">{o.reference}</h1>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                        Ordered {shortDate(o.order_date)}
+                        {o.supplier_name} · ordered {shortDate(o.order_date)}
                         <OrderStatusBadge status={o.status} />
                         {o.received_on && <span>arrived {shortDate(o.received_on)}</span>}
                     </div>
@@ -102,7 +131,7 @@ function OrderView({ id }: { id: string }) {
 
             <div className="glass-card mb-4 grid grid-cols-2 divide-x divide-amber-900/5 text-center dark:divide-white/[0.06]">
                 <div className="p-3"><div className="text-xs text-muted-foreground">Order total</div><div className="font-semibold tabular-nums">{rupees(o.total)}</div></div>
-                <div className="p-3"><div className="text-xs text-muted-foreground">Remedies for the business</div><div className="text-gradient-cool font-bold tabular-nums">{rupees(o.business_cost)}</div></div>
+                <div className="p-3"><div className="text-xs text-muted-foreground" title="Matched remedies, after this order's discounts and charges">Remedies for the business</div><div className="text-gradient-cool font-bold tabular-nums">{rupees(o.business_cost)}</div></div>
             </div>
 
             {o.needs_review && (
@@ -128,7 +157,7 @@ function OrderView({ id }: { id: string }) {
                                             {line.product && <ProductState product={line.product} onMatch={() => setMatching(line.product!)} />}
                                         </>
                                     ) : (
-                                        <span className="text-xs text-muted-foreground">not a product</span>
+                                        <MoneyKindMenu line={line} />
                                     )}
                                 </div>
                             </div>

@@ -186,17 +186,6 @@
       },
       "CatalogItemOut": {
         "properties": {
-          "bought_at": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bought At"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -241,7 +230,6 @@
           "size_ml",
           "unit_price",
           "is_active",
-          "bought_at",
           "in_use"
         ],
         "title": "CatalogItemOut",
@@ -249,20 +237,6 @@
       },
       "CatalogItemUpdate": {
         "properties": {
-          "bought_at": {
-            "anyOf": [
-              {
-                "description": "Whole rupees",
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Cost of one piece when not bought through the supplier; null clears it",
-            "title": "Bought At"
-          },
           "is_active": {
             "anyOf": [
               {
@@ -1123,6 +1097,18 @@
             "title": "Client Name",
             "type": "string"
           },
+          "earned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Price on this line minus the cost on its date, times quantity; None when voided or bought before any recorded purchase",
+            "title": "Earned"
+          },
           "note": {
             "anyOf": [
               {
@@ -1165,7 +1151,8 @@
           "quantity",
           "unit_price",
           "note",
-          "voided"
+          "voided",
+          "earned"
         ],
         "title": "ItemUse",
         "type": "object"
@@ -1243,25 +1230,49 @@
         "type": "object"
       },
       "OrderLineKind": {
+        "description": "What a line of a supplier order is. Only products are stock; the rest is money on the\norder, and its kind says whether it changes what the products cost.",
         "enum": [
           "product",
-          "extra"
+          "discount",
+          "charge",
+          "payment"
         ],
         "title": "OrderLineKind",
         "type": "string"
       },
       "OrderLineUpdate": {
         "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discount",
+                  "charge",
+                  "payment"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Other lines: whether the amount lowers cost, raises it, or is only how the order was paid",
+            "title": "Kind"
+          },
           "quantity": {
-            "description": "Bottles actually kept, e.g. after a return",
-            "minimum": 0.0,
-            "title": "Quantity",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Product lines: bottles actually kept, e.g. after a return",
+            "title": "Quantity"
           }
         },
-        "required": [
-          "quantity"
-        ],
         "title": "OrderLineUpdate",
         "type": "object"
       },
@@ -2020,6 +2031,77 @@
         "title": "PropertyWithSummary",
         "type": "object"
       },
+      "PurchaseCreate": {
+        "description": "A purchase from a vendor outside the supplier sync, typed in by hand. Saved as a received order.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseLine"
+            },
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "purchased_on": {
+            "format": "date",
+            "title": "Purchased On",
+            "type": "string"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The vendor's bill number, if there is one",
+            "title": "Reference"
+          },
+          "vendor": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Vendor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "purchased_on",
+          "lines"
+        ],
+        "title": "PurchaseCreate",
+        "type": "object"
+      },
+      "PurchaseLine": {
+        "properties": {
+          "catalog_item_id": {
+            "title": "Catalog Item Id",
+            "type": "string"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_cost": {
+            "description": "Whole rupees",
+            "minimum": 0.0,
+            "title": "Unit Cost",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_item_id",
+          "quantity",
+          "unit_cost"
+        ],
+        "title": "PurchaseLine",
+        "type": "object"
+      },
       "QuoteAccept": {
         "properties": {
           "charge_date": {
@@ -2299,17 +2381,6 @@
       },
       "StockItem": {
         "properties": {
-          "avg_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avg Cost"
-          },
           "billed": {
             "title": "Billed",
             "type": "integer"
@@ -2317,22 +2388,6 @@
           "catalog_item_id": {
             "title": "Catalog Item Id",
             "type": "string"
-          },
-          "cost_source": {
-            "anyOf": [
-              {
-                "enum": [
-                  "supplier",
-                  "bought_at"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "supplier: average over supplier orders not cancelled; bought_at: the price typed into the catalog",
-            "title": "Cost Source"
           },
           "counted_on": {
             "anyOf": [
@@ -2354,6 +2409,18 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "latest_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unit cost in the latest purchase, after its discounts and charges",
+            "title": "Latest Cost"
+          },
           "low": {
             "title": "Low",
             "type": "boolean"
@@ -2367,6 +2434,7 @@
                 "type": "null"
               }
             ],
+            "description": "List price minus latest cost",
             "title": "Margin"
           },
           "name": {
@@ -2403,8 +2471,7 @@
           "counted_on",
           "received",
           "billed",
-          "avg_cost",
-          "cost_source",
+          "latest_cost",
           "margin",
           "low"
         ],
@@ -2537,6 +2604,7 @@
       "SupplierOrderDetail": {
         "properties": {
           "business_cost": {
+            "description": "Matched products, after the order's discounts and charges",
             "title": "Business Cost",
             "type": "integer"
           },
@@ -2611,6 +2679,10 @@
           "status": {
             "$ref": "#/components/schemas/SupplierOrderStatus"
           },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -2626,6 +2698,7 @@
           "order_date",
           "status",
           "received_on",
+          "supplier_name",
           "total",
           "business_cost",
           "source",
@@ -2699,6 +2772,7 @@
       "SupplierOrderSummary": {
         "properties": {
           "business_cost": {
+            "description": "Matched products, after the order's discounts and charges",
             "title": "Business Cost",
             "type": "integer"
           },
@@ -2748,6 +2822,10 @@
           "status": {
             "$ref": "#/components/schemas/SupplierOrderStatus"
           },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -2763,6 +2841,7 @@
           "order_date",
           "status",
           "received_on",
+          "supplier_name",
           "total",
           "business_cost",
           "source",
@@ -3677,7 +3756,7 @@
     },
     "/api/v1/catalog/{item_id}/usage": {
       "get": {
-        "description": "Every client and property this item was charged to, with the note on each line.",
+        "description": "Every client and property this item was charged to, with the note on each line and what\nit earned: its price minus the item's cost on the day of the charge.",
         "operationId": "item_usage_api_v1_catalog__item_id__usage_get",
         "parameters": [
           {
@@ -5198,6 +5277,7 @@
     },
     "/api/v1/supplier/order-lines/{line_id}": {
       "patch": {
+        "description": "Correct a product line's quantity, or say what a money line is (discount, charge or payment).",
         "operationId": "update_line_api_v1_supplier_order_lines__line_id__patch",
         "parameters": [
           {
@@ -5537,6 +5617,53 @@
           }
         ],
         "summary": "Match Product",
+        "tags": [
+          "stock"
+        ]
+      }
+    },
+    "/api/v1/supplier/purchases": {
+      "post": {
+        "description": "A purchase from another vendor (a Surya Pratima, say): adds stock and gives the item a dated cost.",
+        "operationId": "record_purchase_api_v1_supplier_purchases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierOrderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Record Purchase",
         "tags": [
           "stock"
         ]
