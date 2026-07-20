@@ -5,7 +5,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models import CatalogItem, Supplier, SupplierDelivery, SupplierOrder, SupplierOrderLine, SupplierProduct
+from app.models import (
+    CatalogItem, Supplier, SupplierDelivery, SupplierOrder, SupplierOrderLine, SupplierProduct, SupplierProductPart,
+)
 from app.models.enums import DeliveryKind, OrderLineKind, OrderSource, SupplierOrderStatus
 from app.services.supplier.parse import ParsedOrder, whole_rupees
 
@@ -64,7 +66,7 @@ async def _product(db: AsyncSession, supplier: Supplier, ref: str, name: str, si
         SupplierProduct.supplier_id == supplier.id, SupplierProduct.external_ref == ref))
     if product is None:
         product = SupplierProduct(supplier_id=supplier.id, external_ref=ref, name=name, size_ml=size_ml,
-                                  not_for_business=False)
+                                  not_for_business=False, parts=[])
         db.add(product)
         await db.flush()
     return product
@@ -168,7 +170,8 @@ async def save_purchase(db: AsyncSession, vendor: Supplier, purchased_on: date, 
     await db.flush()
     for position, (item, quantity, cost) in enumerate(lines, start=1):
         product = await _product(db, vendor, f"catalog:{item.id}", item.name, item.size_ml)
-        product.catalog_item_id, product.not_for_business = item.id, False
+        if not product.parts:
+            product.parts.append(SupplierProductPart(catalog_item_id=item.id, position=1, quantity=1))
         order.lines.append(SupplierOrderLine(order_id=order.id, position=position, kind=OrderLineKind.PRODUCT,
                                              supplier_product_id=product.id,
                                              description=f"{item.name} {item.size_ml}ml" if item.size_ml else item.name,

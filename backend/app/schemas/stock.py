@@ -63,13 +63,20 @@ class StockAdjustmentCreate(BaseModel):
 
 # Supplier products
 
+class ProductPart(ORMModel):
+    """One catalog item in a supplier product, and how many of it one unit holds."""
+
+    catalog_item_id: str
+    quantity: int = Field(default=1, ge=1, le=100)
+    name: str | None = None   # filled in on the way out
+
+
 class SupplierProductOut(ORMModel):
     id: str
     external_ref: str
     name: str
     size_ml: int | None
-    catalog_item_id: str | None
-    catalog_item_name: str | None = None
+    parts: list[ProductPart]
     not_for_business: bool
     matched: bool
     suggested_catalog_item_id: str | None = None
@@ -84,16 +91,20 @@ class NewCatalogItem(BaseModel):
 
 
 class ProductMatch(BaseModel):
-    """Exactly one of: an existing catalog item, a new catalog item, or not for business."""
+    """Exactly one of: what it holds in catalog items (one remedy, or each remedy of a set),
+    a new catalog item, or not for business."""
 
-    catalog_item_id: str | None = None
+    parts: list[ProductPart] = Field(default_factory=list, max_length=20)
     new_item: NewCatalogItem | None = None
     not_for_business: bool = False
 
     @model_validator(mode="after")
     def one_choice(self):
-        if sum([self.catalog_item_id is not None, self.new_item is not None, self.not_for_business]) != 1:
-            raise ValueError("Choose one: a catalog item, a new catalog item, or not for business")
+        if sum([bool(self.parts), self.new_item is not None, self.not_for_business]) != 1:
+            raise ValueError("Choose one: catalog remedies, a new catalog item, or not for business")
+        ids = [part.catalog_item_id for part in self.parts]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Each remedy goes in once; raise its count instead")
         return self
 
 

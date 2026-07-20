@@ -55,9 +55,14 @@ def cost_factor(lines: Iterable[SupplierOrderLine]) -> Decimal:
     return Decimal(products + adjustments) / products if products > 0 else Decimal(1)
 
 
+async def _products(db: AsyncSession) -> dict[str, SupplierProduct]:
+    return {p.id: p for p in await db.scalars(select(SupplierProduct))}
+
+
 async def purchase_history(db: AsyncSession) -> dict[str, list[Purchase]]:
-    """Unit cost per catalog item in each purchase, oldest first."""
-    items_of = {p.id: p.catalog_item_id for p in await db.scalars(select(SupplierProduct))}
+    """Unit cost per catalog item in each purchase, oldest first. A set's price is shared
+    equally over the pieces in it."""
+    products = await _products(db)
     orders = await db.scalars(select(SupplierOrder).where(SupplierOrder.status != SupplierOrderStatus.CANCELLED)
                               .order_by(SupplierOrder.order_date, SupplierOrder.created_at))
     history: dict[str, list[Purchase]] = defaultdict(list)
@@ -66,10 +71,12 @@ async def purchase_history(db: AsyncSession) -> dict[str, list[Purchase]]:
         spent: dict[str, Decimal] = defaultdict(Decimal)
         bought: dict[str, int] = defaultdict(int)
         for line in order.lines:
-            item_id = items_of.get(line.supplier_product_id)
-            if line.kind == OrderLineKind.PRODUCT and item_id and line.quantity:
-                spent[item_id] += line.amount * factor
-                bought[item_id] += line.quantity
+            product = products.get(line.supplier_product_id)
+            if line.kind != OrderLineKind.PRODUCT or product is None or not line.quantity:
+                continue
+            for part in product.parts:
+                spent[part.catalog_item_id] += line.amount * factor * part.quantity / product.pieces
+                bought[part.catalog_item_id] += line.quantity * part.quantity
         for item_id, quantity in bought.items():
             history[item_id].append(Purchase(order.order_date, round(spent[item_id] / quantity)))
     return history
@@ -101,14 +108,14 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
             changes[adj.catalog_item_id].append(adj)
 
     received: dict[str, list[tuple[date, int]]] = defaultdict(list)
+    products = await _products(db)
     rows = await db.execute(
-        select(SupplierOrderLine.quantity, SupplierProduct.catalog_item_id, SupplierOrder.received_on)
-        .join(SupplierProduct, SupplierOrderLine.supplier_product_id == SupplierProduct.id)
+        select(SupplierOrderLine.quantity, SupplierOrderLine.supplier_product_id, SupplierOrder.received_on)
         .join(SupplierOrder, SupplierOrderLine.order_id == SupplierOrder.id)
-        .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.RECEIVED,
-               SupplierProduct.catalog_item_id.is_not(None)))
-    for qty, item_id, received_on in rows:
-        received[item_id].append((received_on, qty))
+        .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.RECEIVED))
+    for qty, product_id, received_on in rows:
+        for part in products[product_id].parts:
+            received[part.catalog_item_id].append((received_on, qty * part.quantity))
     history = await purchase_history(db)
 
     billed: dict[str, list[tuple[date, int]]] = defaultdict(list)

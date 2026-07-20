@@ -1,9 +1,11 @@
 from fastapi import APIRouter, HTTPException, Response
-from sqlalchemy import func, select, union, update
+from sqlalchemy import func, select, union
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DB, get_or_404
-from app.models import CatalogItem, Charge, Client, Property, QuoteLine, StockAdjustment, SupplierProduct
+from app.models import (
+    CatalogItem, Charge, Client, Property, QuoteLine, StockAdjustment, SupplierProduct, SupplierProductPart,
+)
 from app.schemas.catalog import CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, ItemUsage, ItemUse
 from app.services.stock import cost_on, purchase_history
 
@@ -93,13 +95,17 @@ async def update_catalog_item(item_id: str, body: CatalogItemUpdate, db: DB) -> 
 
 @router.delete("/{item_id}", status_code=204)
 async def delete_catalog_item(item_id: str, db: DB) -> Response:
-    """Delete an item that was never used. Supplier products matched to it go back to the
-    list of products to match. Items used on a charge, bill, quote or stock count can only be hidden."""
+    """Delete an item that was never used. Supplier products holding it, alone or in a set,
+    go back to the list of products to match. Items used on a charge, bill, quote or stock count can only be hidden."""
     item = await get_or_404(db, CatalogItem, item_id)
     if item.id in await items_in_use(db):
         raise HTTPException(status_code=409, detail=f"{item.name} is on past charges, bills, quotes or stock counts, "
                                                     "so it can only be hidden")
-    await db.execute(update(SupplierProduct).where(SupplierProduct.catalog_item_id == item.id).values(catalog_item_id=None))
+    holders = await db.scalars(select(SupplierProduct).join(SupplierProductPart)
+                               .where(SupplierProductPart.catalog_item_id == item.id))
+    for product in holders:
+        product.parts.clear()
+    await db.flush()
     await db.delete(item)
     await db.commit()
     return Response(status_code=204)

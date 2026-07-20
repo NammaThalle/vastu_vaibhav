@@ -27,8 +27,8 @@ async def test_paste_then_match_products(api):
     # Same name and size as a catalog item: suggested straight away.
     assert products["Toilet Blocker 5ml"]["suggested_catalog_item_id"] == toilet["id"]
 
-    for name, body in [("Toilet Blocker 5ml", {"catalog_item_id": toilet["id"]}),
-                       ("Virtual Entry 5ml", {"catalog_item_id": opener["id"]}),
+    for name, body in [("Toilet Blocker 5ml", {"parts": [{"catalog_item_id": toilet["id"]}]}),
+                       ("Virtual Entry 5ml", {"parts": [{"catalog_item_id": opener["id"]}]}),
                        ("Pendulum Board 6 inch", {"not_for_business": True})]:
         response = await api.post(f"/api/v1/supplier/products/{products[name]['id']}/match", json=body)
         assert response.status_code == 200 and response.json()["matched"]
@@ -56,9 +56,9 @@ async def test_new_catalog_item_from_supplier_product(api):
     assert created.status_code == 409  # already in the catalog: pick it instead
     created = await api.post(f"/api/v1/supplier/products/{products['Door Blocker 15ml']['id']}/match",
                              json={"new_item": {"name": "Shutter Guard", "size_ml": 15, "unit_price": 2500}})
-    assert created.status_code == 200 and created.json()["catalog_item_name"] == "Shutter Guard"
+    assert created.status_code == 200 and created.json()["parts"][0]["name"] == "Shutter Guard 15ml"
     bad = await api.post(f"/api/v1/supplier/products/{products['Toilet Blocker 5ml']['id']}/match",
-                         json={"not_for_business": True, "catalog_item_id": "x"})
+                         json={"not_for_business": True, "parts": [{"catalog_item_id": "x"}]})
     assert bad.status_code == 422
 
 
@@ -71,7 +71,7 @@ async def test_count_then_sales_then_delivery(api):
     # The pasted delivery is dated 2 Nov, before the count, so it is already on the shelf.
     order = await paste(api)
     product = next(l["product"] for l in order["lines"] if l["description"] == "Toilet Blocker 5ml")
-    await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"catalog_item_id": toilet["id"]})
+    await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"parts": [{"catalog_item_id": toilet["id"]}]})
 
     pid = (await new_client(api))["properties"][0]["id"]
     await api.post(f"/api/v1/properties/{pid}/charges", json={"charge_date": "2026-11-05", "lines": [
@@ -121,7 +121,7 @@ async def test_delete_unused_catalog_items_and_only_hide_used_ones(api):
     products = {p["name"]: p for p in (await api.get("/api/v1/supplier/products?unmatched_only=true")).json()}
     toilet = await catalog_item(api, "Toilet Blocker", 5)
     await api.post(f"/api/v1/supplier/products/{products['Toilet Blocker 5ml']['id']}/match",
-                   json={"catalog_item_id": toilet["id"]})
+                   json={"parts": [{"catalog_item_id": toilet["id"]}]})
     assert toilet["in_use"] is False  # matched to a supplier product, but on no bill or count
 
     # Deleting it sends the supplier product back to the list to match.
@@ -142,6 +142,36 @@ async def test_delete_unused_catalog_items_and_only_hide_used_ones(api):
     assert hidden.status_code == 200 and hidden.json()["in_use"] is True
 
 
+async def test_a_set_counts_each_remedy_in_it_at_an_equal_share(api):
+    order = await paste(api)
+    product = next(l["product"] for l in order["lines"] if l["description"] == "Virtual Entry 5ml")
+    diti, shikhi = [(await api.post("/api/v1/catalog", json={"kind": "remedy", "name": name, "size_ml": 5,
+                                                          "unit_price": 1500})).json()
+                    for name in ("DITI Devta Balancer", "SHIKHI Devta Balancer")]
+
+    # 4 sets at 600, each holding one DITI and two SHIKHI: 200 a bottle.
+    matched = await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"parts": [
+        {"catalog_item_id": diti["id"], "quantity": 1}, {"catalog_item_id": shikhi["id"], "quantity": 2}]})
+    assert matched.status_code == 200
+    assert [(p["name"], p["quantity"]) for p in matched.json()["parts"]] == [
+        ("DITI Devta Balancer 5ml", 1), ("SHIKHI Devta Balancer 5ml", 2)]
+
+    overview = (await api.get("/api/v1/stock")).json()
+    assert [(l["in_stock"], l["latest_cost"]) for l in (level(overview, "DITI Devta Balancer"),
+                                                         level(overview, "SHIKHI Devta Balancer"))] == [(4, 200), (8, 200)]
+    detail = (await api.get(f"/api/v1/supplier/orders/{order['id']}")).json()
+    assert detail["business_cost"] == 2400
+
+    twice = await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"parts": [
+        {"catalog_item_id": diti["id"]}, {"catalog_item_id": diti["id"]}]})
+    assert twice.status_code == 422
+
+    # Deleting one remedy of the set sends the whole set back to be matched again.
+    assert (await api.delete(f"/api/v1/catalog/{diti['id']}")).status_code == 204
+    unmatched = {p["name"] for p in (await api.get("/api/v1/supplier/products?unmatched_only=true")).json()}
+    assert "Virtual Entry 5ml" in unmatched
+
+
 async def test_cost_comes_from_orders_on_the_way_too(api):
     opener = await catalog_item(api, "Virtual Door Opener", 5)
     pasted = ("WH/OUT/00120\nDate: 20/11/2026\nPreparation\n"
@@ -150,7 +180,7 @@ async def test_cost_comes_from_orders_on_the_way_too(api):
     order = (await api.post("/api/v1/supplier/orders/paste", json={"text": pasted})).json()
     assert order["status"] == "on_the_way" and order["supplier_name"] == "Grace Mystics"
     product = order["lines"][0]["product"]
-    await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"catalog_item_id": opener["id"]})
+    await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"parts": [{"catalog_item_id": opener["id"]}]})
 
     # Not received yet: no stock, but the price is already known.
     opener_level = level((await api.get("/api/v1/stock")).json(), "Virtual Door Opener")
@@ -178,7 +208,8 @@ async def test_discounts_spread_over_products_and_payments_do_not(api, db):
         ("Toilet Blocker 5ml", 8, 650, "36"), ("Pendulum Board", 1, 800, "99"),
         ("10% on your order", 1, -600, None), ("Standard delivery", 1, 0, None), ("Pay with eWallet", 1, -1000, None)])
     products = {p["name"]: p for p in (await api.get("/api/v1/supplier/products")).json()}
-    await api.post(f"/api/v1/supplier/products/{products['Toilet Blocker 5ml']['id']}/match", json={"catalog_item_id": toilet["id"]})
+    await api.post(f"/api/v1/supplier/products/{products['Toilet Blocker 5ml']['id']}/match",
+                   json={"parts": [{"catalog_item_id": toilet["id"]}]})
     await api.post(f"/api/v1/supplier/products/{products['Pendulum Board']['id']}/match", json={"not_for_business": True})
 
     detail = (await api.get(f"/api/v1/supplier/orders/{order.id}")).json()

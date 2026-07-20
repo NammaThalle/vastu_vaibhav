@@ -9,7 +9,8 @@ from app.api.deps import DB, get_current_admin, get_or_404
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal
 from app.models import (
-    CatalogItem, StockAdjustment, Supplier, SupplierOrder, SupplierOrderLine, SupplierProduct, SyncRun,
+    CatalogItem, StockAdjustment, Supplier, SupplierOrder, SupplierOrderLine, SupplierProduct, SupplierProductPart,
+    SyncRun,
 )
 from app.models.enums import AdjustmentKind, ItemKind, OrderLineKind, OrderSource, SupplierOrderStatus
 from app.schemas.stock import (
@@ -44,8 +45,11 @@ async def _product_out(db: DB, products: list[SupplierProduct]) -> list[Supplier
     out = []
     for p in products:
         times, cost = stats.get(p.id, (0, None))
-        out.append(SupplierProductOut.model_validate(p).model_copy(update={
-            "catalog_item_name": items[p.catalog_item_id].name if p.catalog_item_id in items else None,
+        product = SupplierProductOut.model_validate(p)
+        for part in product.parts:
+            item = items[part.catalog_item_id]
+            part.name = f"{item.name} {item.size_ml}ml" if item.size_ml else item.name
+        out.append(product.model_copy(update={
             "suggested_catalog_item_id": None if p.matched else by_key.get((_key(p.name), p.size_ml)),
             "times_ordered": times, "last_cost": cost,
         }))
@@ -54,7 +58,7 @@ async def _product_out(db: DB, products: list[SupplierProduct]) -> list[Supplier
 
 def _summary(order: SupplierOrder, products: dict[str, SupplierProduct], vendors: dict[str, str]) -> dict:
     product_lines = [line for line in order.lines if line.kind == OrderLineKind.PRODUCT]
-    business = sum(l.amount for l in product_lines if products[l.supplier_product_id].catalog_item_id)
+    business = sum(l.amount for l in product_lines if products[l.supplier_product_id].parts)
     return dict(
         id=order.id, reference=order.reference, order_date=order.order_date, status=order.status,
         received_on=order.received_on, supplier_name=vendors[order.supplier_id], total=order.total,
@@ -230,13 +234,15 @@ async def list_products(db: DB, unmatched_only: bool = False) -> list[SupplierPr
 async def match_product(product_id: str, body: ProductMatch, db: DB) -> SupplierProductOut:
     """Remember what a supplier product is. Applies to every order, past and future."""
     product = await get_or_404(db, SupplierProduct, product_id)
-    product.catalog_item_id, product.not_for_business = None, body.not_for_business
-    if body.catalog_item_id:
-        item = await get_or_404(db, CatalogItem, body.catalog_item_id)
+    product.not_for_business = body.not_for_business
+    product.parts.clear()
+    await db.flush()   # the old parts go first, so an item kept in the match does not clash
+    for position, part in enumerate(body.parts, start=1):
+        item = await get_or_404(db, CatalogItem, part.catalog_item_id)
         if item.kind != ItemKind.REMEDY:
             raise HTTPException(status_code=400, detail="Supplier products can only match remedies")
-        product.catalog_item_id = item.id
-    elif body.new_item:
+        product.parts.append(SupplierProductPart(catalog_item_id=item.id, position=position, quantity=part.quantity))
+    if body.new_item:
         name = body.new_item.name.strip()
         same = await db.scalar(select(CatalogItem).where(
             CatalogItem.kind == ItemKind.REMEDY, func.lower(CatalogItem.name) == name.lower(),
@@ -247,7 +253,7 @@ async def match_product(product_id: str, body: ProductMatch, db: DB) -> Supplier
                            unit_price=body.new_item.unit_price, is_active=True)
         db.add(item)
         await db.flush()
-        product.catalog_item_id = item.id
+        product.parts.append(SupplierProductPart(catalog_item_id=item.id, position=1, quantity=1))
     await db.commit()
     return (await _product_out(db, [product]))[0]
 
