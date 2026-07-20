@@ -92,8 +92,13 @@ function ProductState({ product, onMatch }: { product: SupplierProduct; onMatch:
     if (product.not_for_business) {
         return <button onClick={onMatch} className="text-xs text-muted-foreground underline-offset-2 hover:underline">not for business</button>
     }
-    if (product.catalog_item_name) {
-        return <button onClick={onMatch} className="text-xs text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300">counts as {product.catalog_item_name}</button>
+    if (product.parts.length > 0) {
+        const holds = product.parts.map((p) => `${(p.quantity ?? 1) > 1 ? `${p.quantity} x ` : ""}${p.name}`).join(", ")
+        return (
+            <button onClick={onMatch} className="text-left text-xs text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300">
+                {product.parts.length > 1 ? "set of " : "counts as "}{holds}
+            </button>
+        )
     }
     return (
         <button onClick={onMatch} className="press rounded-full border border-amber-500/40 bg-amber-400/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">

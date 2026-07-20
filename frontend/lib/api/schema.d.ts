@@ -85,8 +85,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Catalog Item
-         * @description Delete an item that was never used. Supplier products matched to it go back to the
-         *     list of products to match. Items used on a charge, bill, quote or stock count can only be hidden.
+         * @description Delete an item that was never used. Supplier products holding it, alone or in a set,
+         *     go back to the list of products to match. Items used on a charge, bill, quote or stock count can only be hidden.
          */
         delete: operations["delete_catalog_item_api_v1_catalog__item_id__delete"];
         options?: never;
@@ -1329,17 +1329,48 @@ export interface components {
         };
         /**
          * ProductMatch
-         * @description Exactly one of: an existing catalog item, a new catalog item, or not for business.
+         * @description Exactly one of: what it holds in catalog items (one remedy, or each remedy of a set),
+         *     a new catalog item, or not for business.
          */
         ProductMatch: {
-            /** Catalog Item Id */
-            catalog_item_id?: string | null;
             new_item?: components["schemas"]["NewCatalogItem"] | null;
             /**
              * Not For Business
              * @default false
              */
             not_for_business?: boolean;
+            /** Parts */
+            parts?: components["schemas"]["ProductPart-Input"][];
+        };
+        /**
+         * ProductPart
+         * @description One catalog item in a supplier product, and how many of it one unit holds.
+         */
+        "ProductPart-Input": {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** Name */
+            name?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity?: number;
+        };
+        /**
+         * ProductPart
+         * @description One catalog item in a supplier product, and how many of it one unit holds.
+         */
+        "ProductPart-Output": {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** Name */
+            name: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
         };
         /** PropertyCreate */
         PropertyCreate: {
@@ -1793,10 +1824,6 @@ export interface components {
         };
         /** SupplierProductOut */
         SupplierProductOut: {
-            /** Catalog Item Id */
-            catalog_item_id: string | null;
-            /** Catalog Item Name */
-            catalog_item_name: string | null;
             /** External Ref */
             external_ref: string;
             /** Id */
@@ -1809,6 +1836,8 @@ export interface components {
             name: string;
             /** Not For Business */
             not_for_business: boolean;
+            /** Parts */
+            parts: components["schemas"]["ProductPart-Output"][];
             /** Size Ml */
             size_ml: number | null;
             /** Suggested Catalog Item Id */
