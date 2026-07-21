@@ -2,7 +2,7 @@
 import re
 from datetime import timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from sqlalchemy import func, select
 
 from app.api.deps import DB, get_current_admin, get_or_404
@@ -146,6 +146,14 @@ async def adjust_stock(body: StockAdjustmentCreate, db: DB) -> dict:
                            reason=body.reason, adjusted_on=body.adjusted_on))
     await db.commit()
     return {"ok": True}
+
+
+@router.delete("/stock/adjustments/{adjustment_id}", status_code=204)
+async def delete_adjustment(adjustment_id: str, db: DB) -> Response:
+    """Take back a stock change entered by mistake."""
+    await db.delete(await get_or_404(db, StockAdjustment, adjustment_id))
+    await db.commit()
+    return Response(status_code=204)
 
 
 # Supplier orders

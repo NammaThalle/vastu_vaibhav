@@ -172,6 +172,27 @@ async def test_a_set_counts_each_remedy_in_it_at_an_equal_share(api):
     assert "Virtual Entry 5ml" in unmatched
 
 
+async def test_used_at_home_leaves_stock_at_cost_and_is_no_sale(api):
+    order = await paste(api)   # 4 Toilet Blockers at 600, received 2 Nov
+    product = next(l["product"] for l in order["lines"] if l["description"] == "Toilet Blocker 5ml")
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"parts": [{"catalog_item_id": toilet["id"]}]})
+
+    home = await api.post("/api/v1/stock/adjustments", json={"catalog_item_id": toilet["id"], "kind": "home",
+                                                             "quantity": 1, "reason": "Pooja room", "adjusted_on": "2026-11-10"})
+    assert home.status_code == 201
+    assert level((await api.get("/api/v1/stock")).json(), "Toilet Blocker")["in_stock"] == 3
+
+    usage = (await api.get(f"/api/v1/catalog/{toilet['id']}/usage")).json()
+    assert usage["uses"] == [] and usage["total_quantity"] == 0   # not a sale
+    [use] = usage["home_uses"]
+    assert (use["adjusted_on"], use["quantity"], use["note"], use["cost"]) == ("2026-11-10", 1, "Pooja room", 600)
+
+    # Entered by mistake: taking it back puts the piece back in stock.
+    assert (await api.delete(f"/api/v1/stock/adjustments/{use['adjustment_id']}")).status_code == 204
+    assert level((await api.get("/api/v1/stock")).json(), "Toilet Blocker")["in_stock"] == 4
+
+
 async def test_cost_comes_from_orders_on_the_way_too(api):
     opener = await catalog_item(api, "Virtual Door Opener", 5)
     pasted = ("WH/OUT/00120\nDate: 20/11/2026\nPreparation\n"

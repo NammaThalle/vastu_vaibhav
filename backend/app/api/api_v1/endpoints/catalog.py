@@ -6,7 +6,8 @@ from app.api.deps import DB, get_or_404
 from app.models import (
     CatalogItem, Charge, Client, Property, QuoteLine, StockAdjustment, SupplierProduct, SupplierProductPart,
 )
-from app.schemas.catalog import CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, ItemUsage, ItemUse
+from app.models.enums import AdjustmentKind
+from app.schemas.catalog import CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, HomeUse, ItemUsage, ItemUse
 from app.services.stock import cost_on, purchase_history
 
 router = APIRouter()
@@ -58,8 +59,14 @@ async def item_usage(item_id: str, db: DB) -> ItemUsage:
                     earned=earned(charge))
             for charge, prop, client in rows]
     active = [use for use in uses if not use.voided]
+    home = await db.scalars(select(StockAdjustment).where(
+        StockAdjustment.catalog_item_id == item.id, StockAdjustment.kind == AdjustmentKind.HOME)
+        .order_by(StockAdjustment.adjusted_on.desc(), StockAdjustment.created_at.desc()))
+    home_uses = [HomeUse(adjustment_id=adj.id, adjusted_on=adj.adjusted_on, quantity=adj.quantity, note=adj.reason,
+                         cost=None if (cost := cost_on(purchases, adj.adjusted_on)) is None else cost * adj.quantity)
+                 for adj in home]
     return ItemUsage(item=out(item, await items_in_use(db)), total_quantity=sum(use.quantity for use in active),
-                     property_count=len({use.property_id for use in active}), uses=uses)
+                     property_count=len({use.property_id for use in active}), uses=uses, home_uses=home_uses)
 
 
 @router.post("", response_model=CatalogItemOut, status_code=201)

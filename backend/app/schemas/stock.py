@@ -55,7 +55,7 @@ class StockCount(BaseModel):
 
 class StockAdjustmentCreate(BaseModel):
     catalog_item_id: str
-    kind: Literal["add", "remove"]
+    kind: Literal["add", "remove", "home"]
     quantity: int = Field(gt=0)
     reason: str | None = Field(default=None, max_length=300)
     adjusted_on: date

@@ -58,8 +58,18 @@ class ItemUse(BaseModel):
                                            "None when voided or bought before any recorded purchase")
 
 
+class HomeUse(BaseModel):
+    """Pieces taken for use at home: out of stock, not a sale, valued at cost."""
+    adjustment_id: str
+    adjusted_on: date
+    quantity: int
+    note: str | None
+    cost: int | None = Field(description="Cost on that date times quantity; None before any recorded purchase")
+
+
 class ItemUsage(BaseModel):
     item: CatalogItemOut
     total_quantity: int = Field(description="Units on charges that are not voided")
     property_count: int = Field(description="Properties with at least one charge that is not voided")
     uses: list[ItemUse] = Field(description="Newest first, voided charges included")
+    home_uses: list[HomeUse] = Field(description="Taken for use at home, newest first")
