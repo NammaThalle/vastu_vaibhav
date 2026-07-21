@@ -85,4 +85,5 @@ class DeliveryKind(StrEnum):
 class AdjustmentKind(StrEnum):
     COUNT = "count"     # sets the stock to an exact number on a date
     ADD = "add"
-    REMOVE = "remove"
+    REMOVE = "remove"   # a gift, a breakage, a sample
+    HOME = "home"       # taken for use at home: leaves stock, valued at cost, never a sale
