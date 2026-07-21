@@ -619,6 +619,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/adjustments/{adjustment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Adjustment
+         * @description Take back a stock change entered by mistake.
+         */
+        delete: operations["delete_adjustment_api_v1_stock_adjustments__adjustment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/counts": {
         parameters: {
             query?: never;
@@ -1163,12 +1183,39 @@ export interface components {
             upcoming_visits: components["schemas"]["UpcomingVisit"][];
         };
         /**
+         * HomeUse
+         * @description Pieces taken for use at home: out of stock, not a sale, valued at cost.
+         */
+        HomeUse: {
+            /**
+             * Adjusted On
+             * Format: date
+             */
+            adjusted_on: string;
+            /** Adjustment Id */
+            adjustment_id: string;
+            /**
+             * Cost
+             * @description Cost on that date times quantity; None before any recorded purchase
+             */
+            cost: number | null;
+            /** Note */
+            note: string | null;
+            /** Quantity */
+            quantity: number;
+        };
+        /**
          * ItemKind
          * @enum {string}
          */
         ItemKind: "remedy" | "service";
         /** ItemUsage */
         ItemUsage: {
+            /**
+             * Home Uses
+             * @description Taken for use at home, newest first
+             */
+            home_uses: components["schemas"]["HomeUse"][];
             item: components["schemas"]["CatalogItemOut"];
             /**
              * Property Count
@@ -1636,7 +1683,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "add" | "remove";
+            kind: "add" | "remove" | "home";
             /** Quantity */
             quantity: number;
             /** Reason */
@@ -3175,6 +3222,35 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_adjustment_api_v1_stock_adjustments__adjustment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adjustment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

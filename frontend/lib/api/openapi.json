@@ -1036,6 +1036,56 @@
         "title": "HomeSummary",
         "type": "object"
       },
+      "HomeUse": {
+        "description": "Pieces taken for use at home: out of stock, not a sale, valued at cost.",
+        "properties": {
+          "adjusted_on": {
+            "format": "date",
+            "title": "Adjusted On",
+            "type": "string"
+          },
+          "adjustment_id": {
+            "title": "Adjustment Id",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cost on that date times quantity; None before any recorded purchase",
+            "title": "Cost"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adjustment_id",
+          "adjusted_on",
+          "quantity",
+          "note",
+          "cost"
+        ],
+        "title": "HomeUse",
+        "type": "object"
+      },
       "ItemKind": {
         "enum": [
           "remedy",
@@ -1046,6 +1096,14 @@
       },
       "ItemUsage": {
         "properties": {
+          "home_uses": {
+            "description": "Taken for use at home, newest first",
+            "items": {
+              "$ref": "#/components/schemas/HomeUse"
+            },
+            "title": "Home Uses",
+            "type": "array"
+          },
           "item": {
             "$ref": "#/components/schemas/CatalogItemOut"
           },
@@ -1072,7 +1130,8 @@
           "item",
           "total_quantity",
           "property_count",
-          "uses"
+          "uses",
+          "home_uses"
         ],
         "title": "ItemUsage",
         "type": "object"
@@ -2387,7 +2446,8 @@
           "kind": {
             "enum": [
               "add",
-              "remove"
+              "remove",
+              "home"
             ],
             "title": "Kind",
             "type": "string"
@@ -5268,6 +5328,47 @@
           }
         ],
         "summary": "Adjust Stock",
+        "tags": [
+          "stock"
+        ]
+      }
+    },
+    "/api/v1/stock/adjustments/{adjustment_id}": {
+      "delete": {
+        "description": "Take back a stock change entered by mistake.",
+        "operationId": "delete_adjustment_api_v1_stock_adjustments__adjustment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "adjustment_id",
+            "required": true,
+            "schema": {
+              "title": "Adjustment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Delete Adjustment",
         "tags": [
           "stock"
         ]

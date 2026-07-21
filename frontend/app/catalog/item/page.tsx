@@ -3,13 +3,18 @@
 import * as React from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronLeft, ChevronRight, Home, X } from "lucide-react"
 
 import { Empty, ErrorMessage, Loading, PageHeader, Section } from "@/components/common"
-import type { ItemUse } from "@/lib/api/client"
+import { FormDialog } from "@/components/FormDialog"
+import { HomeUseDialog } from "@/components/stock/HomeUseDialog"
+import { Button } from "@/components/ui/button"
+import { api, unwrap, type ItemUsage, type ItemUse } from "@/lib/api/client"
 import { rupees, shortDate } from "@/lib/format"
-import { useItemUsage } from "@/lib/queries"
+import { useAction, useItemUsage } from "@/lib/queries"
 import { cn } from "@/lib/utils"
+
+type HomeUse = ItemUsage["home_uses"][number]
 
 /** Charges grouped by property, keeping the newest-first order of the first charge in each. */
 function byProperty(uses: ItemUse[]): ItemUse[][] {
@@ -37,21 +42,51 @@ function UseLine({ use }: { use: ItemUse }) {
     )
 }
 
+function HomeLine({ use }: { use: HomeUse }) {
+    const [confirming, setConfirming] = React.useState(false)
+    const takeBack = useAction(
+        () => unwrap(api.DELETE("/api/v1/stock/adjustments/{adjustment_id}", { params: { path: { adjustment_id: use.adjustment_id } } })),
+        "Taken back",
+    )
+    return (
+        <li className="flex items-center gap-3 text-sm">
+            <span className="w-24 shrink-0 text-xs text-muted-foreground">{shortDate(use.adjusted_on)}</span>
+            <span className="min-w-0 flex-1">{use.note ? <span className="font-medium">{use.note}</span> : <span className="text-muted-foreground">No note</span>}</span>
+            <span className="shrink-0 text-right tabular-nums">
+                {use.quantity}
+                {use.cost != null && <span className="block text-xs text-muted-foreground">cost {rupees(use.cost)}</span>}
+            </span>
+            <Button size="icon" variant="ghost" aria-label="Take back this entry" onClick={() => setConfirming(true)}><X className="h-4 w-4" /></Button>
+            <FormDialog open={confirming} onOpenChange={setConfirming} destructive submitLabel="Take back" busy={takeBack.isPending}
+                title="Take back this entry?" description={`${use.quantity} used at home on ${shortDate(use.adjusted_on)} goes back into stock.`}
+                onSubmit={() => takeBack.mutateAsync(undefined)}>
+                {null}
+            </FormDialog>
+        </li>
+    )
+}
+
 function UsageView({ id }: { id: string }) {
     const usage = useItemUsage(id)
+    const [recording, setRecording] = React.useState(false)
     if (usage.isPending) return <Loading />
     if (usage.isError) return <ErrorMessage error={usage.error} />
-    const { item, uses, total_quantity, property_count } = usage.data
+    const { item, uses, total_quantity, property_count, home_uses } = usage.data
     const title = `${item.name}${item.size_ml ? ` ${item.size_ml}ml` : ""}`
+    const atHome = home_uses.reduce((sum, use) => sum + use.quantity, 0)
 
     return (
         <>
             <Link href="/catalog" className="mb-2 inline-flex items-center text-sm text-muted-foreground"><ChevronLeft className="h-4 w-4" /> Catalog</Link>
             <PageHeader
                 title={title}
-                subtitle={uses.length === 0
+                subtitle={(uses.length === 0
                     ? `${rupees(item.unit_price)} · not used on any property yet`
-                    : `${rupees(item.unit_price)} · ${total_quantity} used across ${property_count} propert${property_count === 1 ? "y" : "ies"}`}
+                    : `${rupees(item.unit_price)} · ${total_quantity} used across ${property_count} propert${property_count === 1 ? "y" : "ies"}`)
+                    + (atHome > 0 ? ` · ${atHome} at home` : "")}
+                action={item.kind === "remedy" && (
+                    <Button variant="outline" onClick={() => setRecording(true)}><Home className="mr-1 h-4 w-4" /> Used at home</Button>
+                )}
             />
             <Section title="Where it went">
                 {uses.length === 0 ? (
@@ -75,6 +110,14 @@ function UsageView({ id }: { id: string }) {
                     </ul>
                 )}
             </Section>
+            {home_uses.length > 0 && (
+                <Section title="Used at home">
+                    <ul className="glass-card space-y-1.5 p-3">
+                        {home_uses.map((use) => <HomeLine key={use.adjustment_id} use={use} />)}
+                    </ul>
+                </Section>
+            )}
+            {recording && <HomeUseDialog item={item} onOpenChange={setRecording} />}
         </>
     )
 }
