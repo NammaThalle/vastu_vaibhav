@@ -5,6 +5,7 @@ import { Minus, Plus, Search } from "lucide-react"
 
 import { Field } from "@/components/common"
 import { FormDialog } from "@/components/FormDialog"
+import { Chips, DISCOUNTS } from "@/components/property/dialogs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, unwrap, type CatalogItem, type Schemas } from "@/lib/api/client"
@@ -121,6 +122,7 @@ export function ItemsDialog({
     const [notes, setNotes] = React.useState<Map<string, string>>(new Map())
     const [other, setOther] = React.useState({ description: "", unit_price: "", quantity: "1" })
     const [quoteNotes, setQuoteNotes] = React.useState("")
+    const [discount, setDiscount] = React.useState({ description: "", amount: "" })
     const quoting = mode === "quote"
 
     const items = catalog.data ?? []
@@ -135,12 +137,17 @@ export function ItemsDialog({
     if (other.description.trim() && Number(other.unit_price) >= 0 && other.unit_price !== "") {
         lines.push({ description: other.description.trim(), unit_price: Number(other.unit_price), quantity: Math.max(1, Number(other.quantity) || 1) })
     }
-    const total = lines.reduce(
+    const subtotal = lines.reduce(
         (sum, l) => sum + (l.unit_price ?? byId.get(l.catalog_item_id!)?.unit_price ?? 0) * (l.quantity ?? 1),
         0,
     )
-
     const count = lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0)
+
+    // A quote says what the client will pay, so it can carry a discount (a BNI 10%, say).
+    // Charges get theirs from the separate discount button.
+    const discountAmount = quoting && discount.description.trim() ? Number(discount.amount) || 0 : 0
+    if (discountAmount > 0) lines.push({ kind: "discount", description: discount.description.trim(), unit_price: discountAmount, quantity: 1 })
+    const total = subtotal - discountAmount
 
     const save = useAction(
         (): Promise<unknown> =>
@@ -213,6 +220,24 @@ export function ItemsDialog({
                         {shown.length === 0 && <li className="p-4 text-center text-sm text-muted-foreground">Nothing found. Use Other, or add it in Catalog.</li>}
                     </ul>
                 </>
+            )}
+            {quoting && (
+                <div className="space-y-2 rounded-2xl border border-amber-900/10 p-3 dark:border-white/10">
+                    <div className="text-sm font-medium">Discount (optional)</div>
+                    <Chips options={DISCOUNTS} value={discount.description} onPick={(description) => setDiscount({ ...discount, description })} />
+                    <div className="grid grid-cols-2 gap-2">
+                        <Input aria-label="Discount reason" placeholder="Reason" value={discount.description}
+                            onChange={(e) => setDiscount({ ...discount, description: e.target.value })} />
+                        <Input aria-label="Discount amount" type="number" inputMode="numeric" min={0} step={1} placeholder="Amount (Rs)"
+                            value={discount.amount} onChange={(e) => setDiscount({ ...discount, amount: e.target.value })} />
+                    </div>
+                    {subtotal > 0 && (
+                        <button type="button" className="text-xs text-primary underline-offset-2 hover:underline"
+                            onClick={() => setDiscount({ description: discount.description || DISCOUNTS[0], amount: String(Math.round(subtotal / 10)) })}>
+                            10% of {rupees(subtotal)} is {rupees(Math.round(subtotal / 10))}
+                        </button>
+                    )}
+                </div>
             )}
             {quoting && (
                 <Field label="Notes on the quote (optional)">
