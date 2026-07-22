@@ -107,7 +107,7 @@ All routes are under `/api/v1` and need a signed-in user, except login.
 | `POST /properties/{id}/bills`, `GET /bills/{id}/pdf`, `POST /bills/{id}/void` | Issue a numbered bill, download it, cancel it |
 | `POST /properties/{id}/quotes`, `GET /quotes/{id}/pdf`, `POST /quotes/{id}/accept`, `POST /quotes/{id}/void` | Make a quote, download it, accept it into charges, decline it |
 | `GET /properties/{id}/report.pdf` | Consultation report: summary, remedies with where they go, visit observations; no prices |
-| `GET /stock`, `POST /stock/counts`, `POST /stock/adjustments` | Stock, cost and margin per remedy; record a count or a correction |
+| `GET /stock`, `POST /stock/counts`, `POST /stock/adjustments`, `DELETE /stock/adjustments/{id}` | Stock, cost and margin per remedy; record a count, a correction or pieces used at home, or take one back |
 | `GET /supplier/orders`, `GET, PATCH /supplier/orders/{id}`, `POST /supplier/orders/paste` | Supplier orders; mark received or cancelled; read a pasted order |
 | `PATCH /supplier/order-lines/{id}` | Correct a product line's quantity (after a return), or set a money line's type |
 | `POST /supplier/purchases` | Record a purchase from another vendor; saved as a received order |
@@ -138,7 +138,9 @@ PDFs are rendered on the server: Jinja2 fills an HTML template in `app/documents
 
 ## Stock and supplier orders
 
-Stock is derived like balances: last count + bottles received since + added - removed - billed since (`app/services/stock.py`). A count includes everything dated that day.
+Stock is derived like balances: last count + bottles received since + added - removed - used at home - billed since (`app/services/stock.py`). A count includes everything dated that day.
+
+Pieces taken for use at home are a stock change of their own (kind `home`), not a charge to a made-up client: a sale at zero would show as a loss on every report, count a client and property that do not exist, and mix own use into sales. Home use is valued at the cost on its date, so reports can give it as a separate figure (goods taken for own use) for the accountant.
 
 Cost follows one rule: every purchase is a dated order line, and cost is worked out from those lines, never typed in or stored.
 
