@@ -1165,6 +1165,13 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Health */
+        Health: {
+            /** Instance */
+            instance?: string | null;
+            /** Status */
+            status: string;
+        };
         /** HomeSummary */
         HomeSummary: {
             /** Collected This Month */
@@ -2066,9 +2073,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };

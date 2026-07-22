@@ -11,6 +11,7 @@ x-api: &api
   environment:
     DATABASE_URL: sqlite+aiosqlite:////data/vastu.db
     ENVIRONMENT: production
+    INSTANCE_LABEL: Test copy on this Mac
   volumes:
     - ${VASTU_TEST_DIR:?}/data:/data
     - ${VASTU_TEST_DIR:?}/config:/app/config:ro

@@ -2,9 +2,11 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
 import { BookOpen, Home, Settings, Users } from "lucide-react"
 
 import { ErrorMessage, Loading, Logo } from "@/components/common"
+import { api, unwrap } from "@/lib/api/client"
 import { useMe } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +24,19 @@ function isActive(pathname: string, href: string): boolean {
     return pathname.startsWith(href)
 }
 
+/** On any copy that is not the live app, a bar on every page, the sign-in page included, so real
+ *  work is never entered there by mistake. The live app has no label and shows nothing. */
+function InstanceBanner() {
+    const health = useQuery({ queryKey: ["health"], queryFn: () => unwrap(api.GET("/api/health")), staleTime: Infinity })
+    const instance = health.data?.instance
+    if (!instance) return null
+    return (
+        <div role="alert" className="relative z-40 bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white">
+            {instance}: not the live app. Nothing entered here reaches your real records.
+        </div>
+    )
+}
+
 /** Signed-in layout: top bar on wide screens, bottom tab bar on phones. */
 export function AppShell({ children }: { children: React.ReactNode }) {
     const pathname = usePathname()
@@ -30,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith("/login")) {
         return (
             <>
+                <InstanceBanner />
                 <Ambient />
                 <div className="relative z-10">{children}</div>
             </>
@@ -48,6 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="relative min-h-screen">
+            <InstanceBanner />
             <Ambient />
 
             <header className="glass-bar sticky top-0 z-30 border-b">

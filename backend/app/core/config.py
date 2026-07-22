@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     ENVIRONMENT: str = "development"
+    # Set on copies that are not the live app (the test copy on the Mac), so every page says so.
+    INSTANCE_LABEL: str = ""
     PROJECT_NAME: str = "Shree Vastu Vaibhav"
     APP_CONFIG: dict = {}
     DATABASE_URL: str = f"sqlite+aiosqlite:///{DEFAULT_DB_PATH}"
