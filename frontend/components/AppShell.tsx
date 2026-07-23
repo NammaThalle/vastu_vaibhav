@@ -24,15 +24,18 @@ function isActive(pathname: string, href: string): boolean {
     return pathname.startsWith(href)
 }
 
-/** On any copy that is not the live app, a bar on every page, the sign-in page included, so real
+/** On any copy that is not the live app, a red label on every page, the sign-in page included, so real
  *  work is never entered there by mistake. The live app has no label and shows nothing. */
 function InstanceBanner() {
     const health = useQuery({ queryKey: ["health"], queryFn: () => unwrap(api.GET("/api/health")), staleTime: Infinity })
     const instance = health.data?.instance
     if (!instance) return null
     return (
-        <div role="alert" className="relative z-40 bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white">
-            {instance}: not the live app. Nothing entered here reaches your real records.
+        // Fixed, so it stays in view while scrolling and never sits on the header or the tab bar.
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-4">
+            <div role="alert" className="rounded-full bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
+                {instance}: not the live app. Nothing entered here reaches your real records.
+            </div>
         </div>
     )
 }
