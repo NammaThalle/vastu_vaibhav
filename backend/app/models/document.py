@@ -76,8 +76,10 @@ class BillLine(LineFields, IdMixin, Base):
 
 
 class Quote(IdMixin, TimestampMixin, Base):
-    """A priced proposal for a property. Accepting it adds its lines to the bill as charges;
-    declining it keeps it on record. Numbered per financial year (Q/2026-27/0001)."""
+    """A priced proposal for a property. Approved when the client says yes (its remedies then
+    count as needed, so the stock screen can say what to order); accepting it adds its lines to
+    the bill as charges, on the day they are installed; declining it keeps it on record.
+    Numbered per financial year (Q/2026-27/0001)."""
 
     __tablename__ = "quotes"
     __table_args__ = (
@@ -91,6 +93,7 @@ class Quote(IdMixin, TimestampMixin, Base):
     fiscal_year: Mapped[str] = mapped_column(String(7))
     quote_seq: Mapped[int] = mapped_column(Integer)
     notes: Mapped[str | None] = mapped_column(Text)
+    approved_on: Mapped[date | None] = mapped_column(Date)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     void_reason: Mapped[str | None] = mapped_column(String(300))
