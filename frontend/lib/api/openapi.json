@@ -2263,6 +2263,28 @@
         "title": "QuoteAccept",
         "type": "object"
       },
+      "QuoteApprove": {
+        "properties": {
+          "approved_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Day the client said yes; null takes the approval back",
+            "title": "Approved On"
+          }
+        },
+        "required": [
+          "approved_on"
+        ],
+        "title": "QuoteApprove",
+        "type": "object"
+      },
       "QuoteCreate": {
         "properties": {
           "issued_on": {
@@ -2355,6 +2377,18 @@
             ],
             "title": "Accepted At"
           },
+          "approved_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved On"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2429,6 +2463,7 @@
           "notes",
           "total",
           "status",
+          "approved_on",
           "accepted_at",
           "voided_at",
           "void_reason",
@@ -2440,6 +2475,7 @@
       "QuoteStatus": {
         "enum": [
           "open",
+          "approved",
           "accepted",
           "declined"
         ],
@@ -2588,6 +2624,11 @@
             "title": "Name",
             "type": "string"
           },
+          "on_the_way": {
+            "description": "Pieces in orders placed but not received yet",
+            "title": "On The Way",
+            "type": "integer"
+          },
           "received": {
             "title": "Received",
             "type": "integer"
@@ -2617,6 +2658,7 @@
           "in_stock",
           "counted_on",
           "received",
+          "on_the_way",
           "billed",
           "latest_cost",
           "margin",
@@ -2648,10 +2690,19 @@
           },
           "sync": {
             "$ref": "#/components/schemas/SyncStatus"
+          },
+          "to_order": {
+            "description": "Remedies needed for approved quotes, most to order first",
+            "items": {
+              "$ref": "#/components/schemas/ToOrder"
+            },
+            "title": "To Order",
+            "type": "array"
           }
         },
         "required": [
           "items",
+          "to_order",
           "low_stock_at",
           "products_to_match",
           "orders_to_review",
@@ -3206,6 +3257,58 @@
           "orders_read"
         ],
         "title": "SyncStatus",
+        "type": "object"
+      },
+      "ToOrder": {
+        "description": "A remedy promised on approved quotes, against what is on the shelf and on the way.",
+        "properties": {
+          "catalog_item_id": {
+            "title": "Catalog Item Id",
+            "type": "string"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needed": {
+            "title": "Needed",
+            "type": "integer"
+          },
+          "on_the_way": {
+            "title": "On The Way",
+            "type": "integer"
+          },
+          "size_ml": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Ml"
+          },
+          "to_order": {
+            "description": "needed minus what is in stock and on the way; 0 when covered",
+            "title": "To Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_item_id",
+          "name",
+          "size_ml",
+          "needed",
+          "in_stock",
+          "on_the_way",
+          "to_order"
+        ],
+        "title": "ToOrder",
         "type": "object"
       },
       "Token": {
@@ -5129,6 +5232,64 @@
           }
         ],
         "summary": "Accept Quote",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/quotes/{quote_id}/approve": {
+      "post": {
+        "description": "The client said yes: its remedies count as needed until it is added to the bill.\nNothing is due yet; an advance is recorded as a payment.",
+        "operationId": "approve_quote_api_v1_quotes__quote_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "title": "Quote Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Approve Quote",
         "tags": [
           "documents"
         ]

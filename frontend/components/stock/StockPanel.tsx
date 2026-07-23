@@ -40,6 +40,32 @@ function SyncProgress({ toRead, read }: { toRead: number | null; read: number })
 }
 
 /** Stock at a glance on the Catalog screen: sync status, what needs attention, and the actions. */
+/** Remedies promised on approved quotes, against the shelf and orders on the way. */
+function ToOrderList({ items }: { items: StockOverview["to_order"] }) {
+    const short = items.filter((i) => i.to_order > 0)
+    return (
+        <div className="mt-3 rounded-2xl border border-sky-500/20 bg-sky-400/[0.06] p-3">
+            <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                To order {short.length === 0 ? "· all covered" : `· ${short.length} remed${short.length === 1 ? "y" : "ies"}`}
+            </div>
+            <ul className="space-y-1 text-sm">
+                {items.map((i) => (
+                    <li key={i.catalog_item_id} className="flex items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate">{i.name}{i.size_ml ? ` ${i.size_ml}ml` : ""}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                            need {i.needed} · have {Math.max(0, i.in_stock)}{i.on_the_way > 0 && ` · coming ${i.on_the_way}`}
+                        </span>
+                        <span className={cn("w-16 shrink-0 text-right text-xs font-semibold tabular-nums",
+                            i.to_order > 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300")}>
+                            {i.to_order > 0 ? `order ${i.to_order}` : "covered"}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    )
+}
+
 export function StockPanel({ overview }: { overview: StockOverview }) {
     const me = useMe()
     const [pasting, setPasting] = React.useState(false)
@@ -89,6 +115,8 @@ export function StockPanel({ overview }: { overview: StockOverview }) {
                     )}
                 </div>
             )}
+
+            {overview.to_order.length > 0 && <ToOrderList items={overview.to_order} />}
 
             <div className="mt-3 grid grid-cols-3 gap-2">
                 <Button variant="outline" className="h-12 flex-col gap-0.5 rounded-2xl text-xs" onClick={() => setPasting(true)}>

@@ -531,6 +531,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quotes/{quote_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Quote
+         * @description The client said yes: its remedies count as needed until it is added to the bill.
+         *     Nothing is due yet; an advance is recorded as a payment.
+         */
+        post: operations["approve_quote_api_v1_quotes__quote_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quotes/{quote_id}/pdf": {
         parameters: {
             query?: never;
@@ -1614,6 +1635,14 @@ export interface components {
              */
             charge_date: string;
         };
+        /** QuoteApprove */
+        QuoteApprove: {
+            /**
+             * Approved On
+             * @description Day the client said yes; null takes the approval back
+             */
+            approved_on: string | null;
+        };
         /** QuoteCreate */
         QuoteCreate: {
             /**
@@ -1644,6 +1673,8 @@ export interface components {
         QuoteOut: {
             /** Accepted At */
             accepted_at: string | null;
+            /** Approved On */
+            approved_on: string | null;
             /** Id */
             id: string;
             /**
@@ -1671,7 +1702,7 @@ export interface components {
          * QuoteStatus
          * @enum {string}
          */
-        QuoteStatus: "open" | "accepted" | "declined";
+        QuoteStatus: "open" | "approved" | "accepted" | "declined";
         /**
          * ReferralSource
          * @enum {string}
@@ -1732,6 +1763,11 @@ export interface components {
             margin: number | null;
             /** Name */
             name: string;
+            /**
+             * On The Way
+             * @description Pieces in orders placed but not received yet
+             */
+            on_the_way: number;
             /** Received */
             received: number;
             /** Size Ml */
@@ -1750,6 +1786,11 @@ export interface components {
             /** Products To Match */
             products_to_match: number;
             sync: components["schemas"]["SyncStatus"];
+            /**
+             * To Order
+             * @description Remedies needed for approved quotes, most to order first
+             */
+            to_order: components["schemas"]["ToOrder"][];
         };
         /** Summary */
         Summary: {
@@ -1927,6 +1968,29 @@ export interface components {
             orders_to_read: number | null;
             /** Running */
             running: boolean;
+        };
+        /**
+         * ToOrder
+         * @description A remedy promised on approved quotes, against what is on the shelf and on the way.
+         */
+        ToOrder: {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** In Stock */
+            in_stock: number;
+            /** Name */
+            name: string;
+            /** Needed */
+            needed: number;
+            /** On The Way */
+            on_the_way: number;
+            /** Size Ml */
+            size_ml: number | null;
+            /**
+             * To Order
+             * @description needed minus what is in stock and on the way; 0 when covered
+             */
+            to_order: number;
         };
         /** Token */
         Token: {
@@ -3062,6 +3126,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["QuoteAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_quote_api_v1_quotes__quote_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteApprove"];
             };
         };
         responses: {

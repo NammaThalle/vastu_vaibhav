@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils"
 type Open =
     | { kind: "bill" }
     | { kind: "quote" }
+    | { kind: "approve"; quote: Quote }
     | { kind: "accept"; quote: Quote }
     | { kind: "summary" }
     | { kind: "void"; target: VoidTarget }
@@ -71,6 +72,25 @@ function NewBillDialog({ property, onDone, onOpenChange }: { property: PropertyD
     )
 }
 
+/** The client said yes. Its remedies count as needed (the Catalog lists what to order) until it
+ *  goes on the bill on the installation day. An advance is recorded with Payment as usual. */
+function ApproveQuoteDialog({ quote, onOpenChange }: { quote: Quote; onOpenChange: (o: boolean) => void }) {
+    const [date, setDate] = React.useState(todayIso())
+    const approve = useAction(
+        () => unwrap(api.POST("/api/v1/quotes/{quote_id}/approve", { params: { path: { quote_id: quote.id } }, body: { approved_on: date } })),
+        "Marked approved",
+    )
+    return (
+        <FormDialog open onOpenChange={onOpenChange} title={`Quote ${quote.quote_no} approved?`}
+            description="Nothing is due yet. Its remedies show under To order in the Catalog until you add it to the bill on the installation day. Record any advance with Payment."
+            submitLabel="Mark approved" busy={approve.isPending} onSubmit={() => approve.mutateAsync(undefined)}>
+            <Field label="Approved on">
+                <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+        </FormDialog>
+    )
+}
+
 function AcceptQuoteDialog({ quote, onOpenChange }: { quote: Quote; onOpenChange: (o: boolean) => void }) {
     const [date, setDate] = React.useState(todayIso())
     const accept = useAction(
@@ -78,10 +98,10 @@ function AcceptQuoteDialog({ quote, onOpenChange }: { quote: Quote; onOpenChange
         "Added to the bill",
     )
     return (
-        <FormDialog open onOpenChange={onOpenChange} title={`Accept quote ${quote.quote_no}?`}
-            description={`Adds its ${quote.lines.length} line${quote.lines.length === 1 ? "" : "s"} (${rupees(quote.total)}) to the bill as charges.`}
+        <FormDialog open onOpenChange={onOpenChange} title={`Add quote ${quote.quote_no} to the bill?`}
+            description={`For the day the remedies are installed. Adds its ${quote.lines.length} line${quote.lines.length === 1 ? "" : "s"} (${rupees(quote.total)}) to the bill as charges, and the remedies leave stock.`}
             submitLabel="Add to bill" busy={accept.isPending} onSubmit={() => accept.mutateAsync(undefined)}>
-            <Field label="Date for the charges">
+            <Field label="Installed on">
                 <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
         </FormDialog>
@@ -89,13 +109,18 @@ function AcceptQuoteDialog({ quote, onOpenChange }: { quote: Quote; onOpenChange
 }
 
 const QUOTE_STATUS: Record<Quote["status"], { label: string; className: string }> = {
-    open: { label: "Open", className: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
-    accepted: { label: "Accepted", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" },
+    open: { label: "Sent", className: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
+    approved: { label: "Approved", className: "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300" },
+    accepted: { label: "On the bill", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" },
     declined: { label: "Declined", className: "bg-secondary text-muted-foreground" },
 }
 
 export function Documents({ property, showDocument }: { property: PropertyDetail; showDocument: (r: DocumentRequest) => void }) {
     const [open, setOpen] = React.useState<Open>(null)
+    const unapprove = useAction(
+        (quote: Quote) => unwrap(api.POST("/api/v1/quotes/{quote_id}/approve", { params: { path: { quote_id: quote.id } }, body: { approved_on: null } })),
+        "Back to sent",
+    )
     const close = (o: boolean) => !o && setOpen(null)
     const report: DocumentRequest = {
         title: "Consultation report",
@@ -153,13 +178,18 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                                 </div>
                                 <div className="text-xs text-muted-foreground">
                                     {shortDate(quote.issued_on)} · {rupees(quote.total)}
+                                    {quote.status === "approved" && quote.approved_on && ` · approved ${shortDate(quote.approved_on)}`}
                                     {quote.void_reason && ` · ${quote.void_reason}`}
                                 </div>
                             </button>
                             <Menu items={[
                                 { label: "Share or print", onSelect: () => showDocument(quotePdf(quote)) },
-                                ...(quote.status === "open" ? [
-                                    { label: "Accept and add to bill", onSelect: () => setOpen({ kind: "accept", quote }) },
+                                ...(quote.status === "open" ? [{ label: "Mark approved", onSelect: () => setOpen({ kind: "approve", quote }) }] : []),
+                                ...(quote.status === "open" || quote.status === "approved" ? [
+                                    { label: "Installed: add to bill", onSelect: () => setOpen({ kind: "accept", quote }) },
+                                ] : []),
+                                ...(quote.status === "approved" ? [{ label: "Not approved after all", onSelect: () => unapprove.mutate(quote) }] : []),
+                                ...(quote.status === "open" || quote.status === "approved" ? [
                                     { label: "Decline", destructive: true, onSelect: () => setOpen({ kind: "void", target: { kind: "quote", item: quote } }) },
                                 ] : []),
                             ]} />
@@ -173,6 +203,7 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                     onDone={(bill) => showDocument(billPdf(bill, property.client.name))} />
             )}
             {open?.kind === "quote" && <ItemsDialog open onOpenChange={close} propertyId={property.id} mode="quote" />}
+            {open?.kind === "approve" && <ApproveQuoteDialog quote={open.quote} onOpenChange={close} />}
             {open?.kind === "accept" && <AcceptQuoteDialog quote={open.quote} onOpenChange={close} />}
             {open?.kind === "summary" && <SummaryDialog open onOpenChange={close} property={property} />}
             {open?.kind === "void" && <VoidDialog open onOpenChange={close} target={open.target} />}
