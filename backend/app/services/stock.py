@@ -21,7 +21,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models import CatalogItem, Charge, StockAdjustment, SupplierOrder, SupplierOrderLine, SupplierProduct
+from app.models import (
+    CatalogItem, Charge, Quote, StockAdjustment, SupplierOrder, SupplierOrderLine, SupplierProduct,
+)
 from app.models.enums import AdjustmentKind, ChargeKind, ItemKind, OrderLineKind, SupplierOrderStatus
 
 
@@ -35,6 +37,7 @@ class StockLevel:
     in_stock: int
     counted_on: date | None
     received: int        # since the last count (or ever, without a count)
+    on_the_way: int      # in orders placed but not received yet
     billed: int          # since the last count (or ever)
     latest_cost: int | None   # unit cost in the latest purchase
     margin: int | None        # list price minus latest cost
@@ -116,6 +119,13 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
     for qty, product_id, received_on in rows:
         for part in products[product_id].parts:
             received[part.catalog_item_id].append((received_on, qty * part.quantity))
+    coming: dict[str, int] = defaultdict(int)
+    for qty, product_id in await db.execute(
+            select(SupplierOrderLine.quantity, SupplierOrderLine.supplier_product_id)
+            .join(SupplierOrder, SupplierOrderLine.order_id == SupplierOrder.id)
+            .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.ON_THE_WAY)):
+        for part in products[product_id].parts:
+            coming[part.catalog_item_id] += qty * part.quantity
     history = await purchase_history(db)
 
     billed: dict[str, list[tuple[date, int]]] = defaultdict(list)
@@ -139,8 +149,22 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
         in_stock = (count.quantity if count else 0) + got - sold + moved
         latest = history[item.id][-1].unit_cost if history[item.id] else None
         levels[item.id] = StockLevel(
-            catalog_item_id=item.id, in_stock=in_stock, counted_on=since, received=got, billed=sold,
+            catalog_item_id=item.id, in_stock=in_stock, counted_on=since, received=got, on_the_way=coming[item.id],
+            billed=sold,
             latest_cost=latest, margin=item.unit_price - latest if latest is not None else None,
             low=item.is_active and in_stock <= threshold,
         )
     return levels
+
+
+async def needed_for_quotes(db: AsyncSession) -> dict[str, int]:
+    """Remedies on approved quotes that are not on the bill yet: promised, not yet installed."""
+    needed: dict[str, int] = defaultdict(int)
+    quotes = await db.scalars(select(Quote).where(
+        Quote.approved_on.is_not(None), Quote.accepted_at.is_(None), Quote.voided_at.is_(None)))
+    remedies = set(await db.scalars(select(CatalogItem.id).where(CatalogItem.kind == ItemKind.REMEDY)))
+    for quote in quotes:
+        for line in quote.lines:
+            if line.kind == ChargeKind.CHARGE and line.catalog_item_id in remedies:
+                needed[line.catalog_item_id] += line.quantity
+    return needed

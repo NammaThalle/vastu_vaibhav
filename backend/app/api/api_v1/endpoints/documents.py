@@ -12,7 +12,7 @@ from app.api.deps import DB, get_or_404
 from app.documents.render import business, render_pdf, upi_qr
 from app.models import Bill, BillLine, CatalogItem, Charge, Client, Payment, Property, Quote, QuoteLine, Visit
 from app.models.enums import ItemKind, PaymentMethod, VisitStatus
-from app.schemas.documents import BillCreate, BillOut, QuoteAccept, QuoteCreate, QuoteOut
+from app.schemas.documents import BillCreate, BillOut, QuoteAccept, QuoteApprove, QuoteCreate, QuoteOut
 from app.schemas.ledger import VoidRequest
 from app.services.ledger import today
 from app.services.numbering import fiscal_year, next_seq
@@ -146,6 +146,17 @@ async def open_quote(db: DB, quote_id: str) -> Quote:
     if quote.accepted_at or quote.voided_at:
         raise HTTPException(status_code=400, detail="This quote was already accepted or declined")
     return quote
+
+
+@router.post("/quotes/{quote_id}/approve", response_model=QuoteOut)
+async def approve_quote(quote_id: str, body: QuoteApprove, db: DB) -> QuoteOut:
+    """The client said yes: its remedies count as needed until it is added to the bill.
+    Nothing is due yet; an advance is recorded as a payment."""
+    quote = await open_quote(db, quote_id)
+    quote.approved_on = body.approved_on
+    await db.commit()
+    await db.refresh(quote)
+    return QuoteOut.of(quote)
 
 
 @router.post("/quotes/{quote_id}/accept", response_model=QuoteOut)

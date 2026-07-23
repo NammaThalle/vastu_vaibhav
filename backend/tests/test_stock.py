@@ -193,6 +193,37 @@ async def test_used_at_home_leaves_stock_at_cost_and_is_no_sale(api):
     assert level((await api.get("/api/v1/stock")).json(), "Toilet Blocker")["in_stock"] == 4
 
 
+async def test_approved_quotes_say_what_to_order(api):
+    pid = (await new_client(api))["properties"][0]["id"]
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    quote = (await api.post(f"/api/v1/properties/{pid}/quotes", json={"issued_on": "2026-11-20", "lines": [
+        {"catalog_item_id": toilet["id"], "quantity": 6},
+        {"kind": "discount", "description": "BNI Member Discount", "unit_price": 900}]})).json()
+    assert quote["total"] == 8100
+    assert (await api.get("/api/v1/stock")).json()["to_order"] == []   # sent, not approved: nothing promised
+
+    approved = (await api.post(f"/api/v1/quotes/{quote['id']}/approve", json={"approved_on": "2026-11-22"})).json()
+    assert (approved["status"], approved["approved_on"]) == ("approved", "2026-11-22")
+    assert (await api.get(f"/api/v1/properties/{pid}")).json()["summary"]["billed"] == 0   # nothing due yet
+    [line] = (await api.get("/api/v1/stock")).json()["to_order"]
+    assert (line["name"], line["needed"], line["in_stock"], line["on_the_way"], line["to_order"]) == ("Toilet Blocker", 6, 0, 0, 6)
+
+    # 4 arrive: only 2 left to order.
+    order = await paste(api)
+    product = next(l["product"] for l in order["lines"] if l["description"] == "Toilet Blocker 5ml")
+    await api.post(f"/api/v1/supplier/products/{product['id']}/match", json={"parts": [{"catalog_item_id": toilet["id"]}]})
+    [line] = (await api.get("/api/v1/stock")).json()["to_order"]
+    assert (line["in_stock"], line["to_order"]) == (4, 2)
+
+    # Taking the approval back, then installing: once on the bill, it is no longer to order.
+    reopened = (await api.post(f"/api/v1/quotes/{quote['id']}/approve", json={"approved_on": None})).json()
+    assert reopened["status"] == "open"
+    await api.post(f"/api/v1/quotes/{quote['id']}/approve", json={"approved_on": "2026-11-22"})
+    await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-26"})
+    assert (await api.get("/api/v1/stock")).json()["to_order"] == []
+    assert (await api.get(f"/api/v1/properties/{pid}")).json()["summary"]["billed"] == 8100
+
+
 async def test_cost_comes_from_orders_on_the_way_too(api):
     opener = await catalog_item(api, "Virtual Door Opener", 5)
     pasted = ("WH/OUT/00120\nDate: 20/11/2026\nPreparation\n"
@@ -205,7 +236,7 @@ async def test_cost_comes_from_orders_on_the_way_too(api):
 
     # Not received yet: no stock, but the price is already known.
     opener_level = level((await api.get("/api/v1/stock")).json(), "Virtual Door Opener")
-    assert (opener_level["in_stock"], opener_level["latest_cost"]) == (0, 650)
+    assert (opener_level["in_stock"], opener_level["on_the_way"], opener_level["latest_cost"]) == (0, 4, 650)
 
 
 async def _order(db, reference, day, lines):

@@ -19,6 +19,7 @@ class StockItem(BaseModel):
     in_stock: int
     counted_on: date | None
     received: int
+    on_the_way: int = Field(description="Pieces in orders placed but not received yet")
     billed: int
     latest_cost: int | None = Field(description="Unit cost in the latest purchase, after its discounts and charges")
     margin: int | None = Field(description="List price minus latest cost")
@@ -35,8 +36,20 @@ class SyncStatus(BaseModel):
     orders_read: int = Field(description="While running: order pages read so far")
 
 
+class ToOrder(BaseModel):
+    """A remedy promised on approved quotes, against what is on the shelf and on the way."""
+    catalog_item_id: str
+    name: str
+    size_ml: int | None
+    needed: int
+    in_stock: int
+    on_the_way: int
+    to_order: int = Field(description="needed minus what is in stock and on the way; 0 when covered")
+
+
 class StockOverview(BaseModel):
     items: list[StockItem]
+    to_order: list[ToOrder] = Field(description="Remedies needed for approved quotes, most to order first")
     low_stock_at: int
     products_to_match: int
     orders_to_review: int

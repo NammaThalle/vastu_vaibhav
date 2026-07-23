@@ -16,9 +16,9 @@ from app.models.enums import AdjustmentKind, ItemKind, OrderLineKind, OrderSourc
 from app.schemas.stock import (
     OrderLineUpdate, PastedOrder, ProductMatch, PurchaseCreate, StockAdjustmentCreate, StockCount, StockItem, StockOverview,
     SupplierDeliveryOut, SupplierOrderDetail, SupplierOrderLineOut, SupplierOrderSummary, SupplierOrderUpdate,
-    SupplierProductOut, SyncStatus,
+    SupplierProductOut, SyncStatus, ToOrder,
 )
-from app.services.stock import cost_factor, low_stock_level, stock_levels
+from app.services.stock import cost_factor, low_stock_level, needed_for_quotes, stock_levels
 from app.services.supplier.parse import OrderReadError, parse_pasted
 from app.services.supplier.store import DuplicateOrder, save_order, save_purchase, vendor_named
 from app.services.supplier.sync import SyncBusy, run_sync, start_run
@@ -116,9 +116,15 @@ async def stock_overview(db: DB) -> StockOverview:
         if not products[l.supplier_product_id].matched}
     to_review = await db.scalar(select(func.count()).select_from(SupplierOrder).where(
         SupplierOrder.needs_review.is_not(None), SupplierOrder.status != SupplierOrderStatus.CANCELLED))
+    needed = await needed_for_quotes(db)
+    to_order = [ToOrder(catalog_item_id=i.id, name=i.name, size_ml=i.size_ml, needed=needed[i.id],
+                        in_stock=levels[i.id].in_stock, on_the_way=levels[i.id].on_the_way,
+                        to_order=max(0, needed[i.id] - max(0, levels[i.id].in_stock) - levels[i.id].on_the_way))
+                for i in items if needed.get(i.id)]
     return StockOverview(
         items=[StockItem(name=i.name, size_ml=i.size_ml, unit_price=i.unit_price, is_active=i.is_active,
                          **{k: v for k, v in levels[i.id].__dict__.items()}) for i in items],
+        to_order=sorted(to_order, key=lambda t: -t.to_order),
         low_stock_at=low_stock_level(), products_to_match=len(to_match), orders_to_review=to_review or 0,
         sync=await _sync_status(db),
     )
