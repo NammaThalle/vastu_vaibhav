@@ -1,10 +1,14 @@
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, IdMixin, TimestampMixin
 from app.models.enums import ChargeKind, db_enum
+
+if TYPE_CHECKING:
+    from app.models.charge import Charge
 
 
 class LineFields:
@@ -105,6 +109,14 @@ class Quote(IdMixin, TimestampMixin, Base):
         return f"Q/{self.fiscal_year}/{self.quote_seq:04d}"
 
     @property
+    def fully_billed(self) -> bool:
+        return bool(self.lines) and all(line.left_to_bill == 0 for line in self.lines)
+
+    @property
+    def partly_billed(self) -> bool:
+        return any(line.billed_amount for line in self.lines)
+
+    @property
     def total(self) -> int:
         return sum(line.signed_amount for line in self.lines)
 
@@ -118,3 +130,22 @@ class QuoteLine(LineFields, IdMixin, Base):
 
     quote_id: Mapped[str] = mapped_column(ForeignKey("quotes.id", ondelete="RESTRICT"), index=True)
     catalog_item_id: Mapped[str | None] = mapped_column(ForeignKey("catalog_items.id", ondelete="RESTRICT"))
+
+    # Charges added from this line, voided ones included; only the others count as billed.
+    charges: Mapped[list["Charge"]] = relationship(
+        "Charge", primaryjoin="QuoteLine.id == Charge.quote_line_id", viewonly=True, lazy="selectin")
+
+    @property
+    def billed_quantity(self) -> int:
+        return sum(c.quantity for c in self.charges if c.voided_at is None)
+
+    @property
+    def billed_amount(self) -> int:
+        return sum(c.amount for c in self.charges if c.voided_at is None)
+
+    @property
+    def left_to_bill(self) -> int:
+        """Pieces still to install for an item; rupees still to give for a discount."""
+        if self.kind == ChargeKind.DISCOUNT:
+            return max(0, self.amount - self.billed_amount)
+        return max(0, self.quantity - self.billed_quantity)
