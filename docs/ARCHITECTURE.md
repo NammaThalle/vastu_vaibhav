@@ -38,7 +38,7 @@ User, SyncRun
 | `charges` | A bill line: description, quantity and unit price copied at the time of sale, or a discount, plus a short note on where it goes (shutter, main door). Optionally linked to a catalog item and a visit. |
 | `payments` | Money received, with method, date, reference, and a receipt number unique within the financial year. |
 | `bills`, `bill_lines` | A numbered bill: a frozen copy of the property's charges and the amount paid on the day it was issued. Later edits never change it; a new bill is issued instead. |
-| `quotes`, `quote_lines` | A numbered quote. Accepting it copies its lines into `charges`; declining keeps it on record. |
+| `quotes`, `quote_lines` | A numbered quote, with any discount on it. Sent, then approved when the client says yes (`approved_on`), then added to the bill on the installation day, which copies its lines into `charges`; declining keeps it on record. |
 | `suppliers`, `supplier_products`, `supplier_product_parts` | Where remedies are bought (the synced supplier, and any other vendor named on a purchase), and each product as the vendor sells it, matched once to what it holds (its parts: one catalog remedy, or each remedy of a set with a count) or marked not for business. |
 | `supplier_orders`, `supplier_order_lines`, `supplier_deliveries` | A purchase: synced, pasted or typed in by hand. Product lines, plus money lines typed discount (lowers cost), charge (adds to cost) or payment (eWallet, an advance: how it was paid, no effect on cost). Deliveries and returns for synced orders; received once every delivery has shipped. |
 | `stock_adjustments` | Stock counts (set the number on a date) and corrections (add, remove). |
@@ -105,7 +105,7 @@ All routes are under `/api/v1` and need a signed-in user, except login.
 | `PATCH /payments/{id}`, `POST /payments/{id}/void` | Edit or cancel a payment; the receipt number never changes or gets reused |
 | `GET /payments/{id}/receipt.pdf` | Receipt with the amount in words and the balance on that day |
 | `POST /properties/{id}/bills`, `GET /bills/{id}/pdf`, `POST /bills/{id}/void` | Issue a numbered bill, download it, cancel it |
-| `POST /properties/{id}/quotes`, `GET /quotes/{id}/pdf`, `POST /quotes/{id}/accept`, `POST /quotes/{id}/void` | Make a quote, download it, accept it into charges, decline it |
+| `POST /properties/{id}/quotes`, `GET /quotes/{id}/pdf`, `POST /quotes/{id}/approve`, `POST /quotes/{id}/accept`, `POST /quotes/{id}/void` | Make a quote, download it, mark it approved (or take that back), add it to the bill when installed, decline it |
 | `GET /properties/{id}/report.pdf` | Consultation report: summary, remedies with where they go, visit observations; no prices |
 | `GET /stock`, `POST /stock/counts`, `POST /stock/adjustments`, `DELETE /stock/adjustments/{id}` | Stock, cost and margin per remedy; record a count, a correction or pieces used at home, or take one back |
 | `GET /supplier/orders`, `GET, PATCH /supplier/orders/{id}`, `POST /supplier/orders/paste` | Supplier orders; mark received or cancelled; read a pasted order |
@@ -139,6 +139,8 @@ PDFs are rendered on the server: Jinja2 fills an HTML template in `app/documents
 ## Stock and supplier orders
 
 Stock is derived like balances: last count + bottles received since + added - removed - used at home - billed since (`app/services/stock.py`). A count includes everything dated that day.
+
+A quote is not a sale: nothing is due and no stock moves until it is added to the bill on the installation day. Remedies on approved quotes not yet on the bill are what is needed; `GET /stock` sets them against stock and orders on the way and lists what to order. An advance is an ordinary payment, so it shows as credit until the bill catches up.
 
 Pieces taken for use at home are a stock change of their own (kind `home`), not a charge to a made-up client: a sale at zero would show as a loss on every report, count a client and property that do not exist, and mix own use into sales. Home use is valued at the cost on its date, so reports can give it as a separate figure (goods taken for own use) for the accountant.
 
