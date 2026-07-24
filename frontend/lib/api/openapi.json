@@ -2251,10 +2251,25 @@
       "QuoteAccept": {
         "properties": {
           "charge_date": {
-            "description": "Date the accepted lines are added to the bill",
+            "description": "Day of the visit: the date of the charges",
             "format": "date",
             "title": "Charge Date",
             "type": "string"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QuoteBillLine"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items installed on this visit; leave out to bill everything still to bill",
+            "title": "Lines"
           }
         },
         "required": [
@@ -2283,6 +2298,25 @@
           "approved_on"
         ],
         "title": "QuoteApprove",
+        "type": "object"
+      },
+      "QuoteBillLine": {
+        "properties": {
+          "quantity": {
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "quote_line_id": {
+            "title": "Quote Line Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_line_id",
+          "quantity"
+        ],
+        "title": "QuoteBillLine",
         "type": "object"
       },
       "QuoteCreate": {
@@ -2325,12 +2359,36 @@
             "title": "Amount",
             "type": "integer"
           },
+          "billed_quantity": {
+            "title": "Billed Quantity",
+            "type": "integer"
+          },
+          "catalog_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Item Id"
+          },
           "description": {
             "title": "Description",
             "type": "string"
           },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
           "kind": {
             "$ref": "#/components/schemas/ChargeKind"
+          },
+          "left_to_bill": {
+            "description": "Pieces still to install for an item; rupees still to give for a discount",
+            "title": "Left To Bill",
+            "type": "integer"
           },
           "note": {
             "anyOf": [
@@ -2353,12 +2411,16 @@
           }
         },
         "required": [
+          "id",
+          "catalog_item_id",
           "kind",
           "description",
           "note",
           "quantity",
           "unit_price",
-          "amount"
+          "amount",
+          "billed_quantity",
+          "left_to_bill"
         ],
         "title": "QuoteLineOut",
         "type": "object"
@@ -2476,6 +2538,7 @@
         "enum": [
           "open",
           "approved",
+          "part_billed",
           "accepted",
           "declined"
         ],
@@ -5181,7 +5244,7 @@
     },
     "/api/v1/quotes/{quote_id}/accept": {
       "post": {
-        "description": "Add every line of the quote to the property's bill as charges.",
+        "description": "Add what was installed on one visit to the bill. Without lines, everything still to bill.\nDiscounts on the quote are shared in proportion to the value billed on each visit; the visit\nthat completes the quote takes the rest, so the total always comes out as quoted.",
         "operationId": "accept_quote_api_v1_quotes__quote_id__accept_post",
         "parameters": [
           {
@@ -5239,7 +5302,7 @@
     },
     "/api/v1/quotes/{quote_id}/approve": {
       "post": {
-        "description": "The client said yes: its remedies count as needed until it is added to the bill.\nNothing is due yet; an advance is recorded as a payment.",
+        "description": "The client said yes: its remedies count as needed until they are on the bill.\nNothing is due yet; an advance is recorded as a payment.",
         "operationId": "approve_quote_api_v1_quotes__quote_id__approve_post",
         "parameters": [
           {

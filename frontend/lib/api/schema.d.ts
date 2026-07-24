@@ -522,7 +522,9 @@ export interface paths {
         put?: never;
         /**
          * Accept Quote
-         * @description Add every line of the quote to the property's bill as charges.
+         * @description Add what was installed on one visit to the bill. Without lines, everything still to bill.
+         *     Discounts on the quote are shared in proportion to the value billed on each visit; the visit
+         *     that completes the quote takes the rest, so the total always comes out as quoted.
          */
         post: operations["accept_quote_api_v1_quotes__quote_id__accept_post"];
         delete?: never;
@@ -542,7 +544,7 @@ export interface paths {
         put?: never;
         /**
          * Approve Quote
-         * @description The client said yes: its remedies count as needed until it is added to the bill.
+         * @description The client said yes: its remedies count as needed until they are on the bill.
          *     Nothing is due yet; an advance is recorded as a payment.
          */
         post: operations["approve_quote_api_v1_quotes__quote_id__approve_post"];
@@ -1631,9 +1633,14 @@ export interface components {
             /**
              * Charge Date
              * Format: date
-             * @description Date the accepted lines are added to the bill
+             * @description Day of the visit: the date of the charges
              */
             charge_date: string;
+            /**
+             * Lines
+             * @description Items installed on this visit; leave out to bill everything still to bill
+             */
+            lines?: components["schemas"]["QuoteBillLine"][] | null;
         };
         /** QuoteApprove */
         QuoteApprove: {
@@ -1642,6 +1649,13 @@ export interface components {
              * @description Day the client said yes; null takes the approval back
              */
             approved_on: string | null;
+        };
+        /** QuoteBillLine */
+        QuoteBillLine: {
+            /** Quantity */
+            quantity: number;
+            /** Quote Line Id */
+            quote_line_id: string;
         };
         /** QuoteCreate */
         QuoteCreate: {
@@ -1659,9 +1673,20 @@ export interface components {
         QuoteLineOut: {
             /** Amount */
             amount: number;
+            /** Billed Quantity */
+            billed_quantity: number;
+            /** Catalog Item Id */
+            catalog_item_id: string | null;
             /** Description */
             description: string;
+            /** Id */
+            id: string;
             kind: components["schemas"]["ChargeKind"];
+            /**
+             * Left To Bill
+             * @description Pieces still to install for an item; rupees still to give for a discount
+             */
+            left_to_bill: number;
             /** Note */
             note: string | null;
             /** Quantity */
@@ -1702,7 +1727,7 @@ export interface components {
          * QuoteStatus
          * @enum {string}
          */
-        QuoteStatus: "open" | "approved" | "accepted" | "declined";
+        QuoteStatus: "open" | "approved" | "part_billed" | "accepted" | "declined";
         /**
          * ReferralSource
          * @enum {string}

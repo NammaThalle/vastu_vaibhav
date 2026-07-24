@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ClipboardList, FilePlus2, FileText, MoreVertical } from "lucide-react"
+import { ClipboardList, FilePlus2, FileText, Minus, MoreVertical, Plus } from "lucide-react"
 
 import { Field, Section } from "@/components/common"
 import { FormDialog } from "@/components/FormDialog"
@@ -91,19 +91,67 @@ function ApproveQuoteDialog({ quote, onOpenChange }: { quote: Quote; onOpenChang
     )
 }
 
+/** One visit's installation: pick what went in (all that is left, to start with). The quote's
+ *  discount is shared in proportion to the value of this visit, and the last visit takes the rest. */
 function AcceptQuoteDialog({ quote, onOpenChange }: { quote: Quote; onOpenChange: (o: boolean) => void }) {
     const [date, setDate] = React.useState(todayIso())
+    const items = quote.lines.filter((l) => l.kind === "charge")
+    const left = items.filter((l) => l.left_to_bill > 0)
+    const [picked, setPicked] = React.useState<Record<string, number>>(Object.fromEntries(left.map((l) => [l.id, l.left_to_bill])))
+    const pick = (id: string, n: number, max: number) => setPicked({ ...picked, [id]: Math.max(0, Math.min(max, n)) })
+
+    const itemsTotal = items.reduce((sum, l) => sum + l.amount, 0)
+    const thisVisit = left.reduce((sum, l) => sum + (picked[l.id] ?? 0) * l.unit_price, 0)
+    const completes = left.every((l) => (picked[l.id] ?? 0) === l.left_to_bill)
+    const discount = quote.lines.filter((l) => l.kind === "discount").reduce((sum, d) => sum + (completes || !itemsTotal
+        ? d.left_to_bill : Math.min(d.left_to_bill, Math.round(d.amount * thisVisit / itemsTotal))), 0)
+    const pieces = Object.values(picked).reduce((sum, n) => sum + n, 0)
+
     const accept = useAction(
-        () => unwrap(api.POST("/api/v1/quotes/{quote_id}/accept", { params: { path: { quote_id: quote.id } }, body: { charge_date: date } })),
-        "Added to the bill",
+        () => unwrap(api.POST("/api/v1/quotes/{quote_id}/accept", {
+            params: { path: { quote_id: quote.id } },
+            body: { charge_date: date, lines: left.filter((l) => picked[l.id] > 0).map((l) => ({ quote_line_id: l.id, quantity: picked[l.id] })) },
+        })),
+        completes ? "Quote fully on the bill" : "This visit added to the bill",
     )
     return (
-        <FormDialog open onOpenChange={onOpenChange} title={`Add quote ${quote.quote_no} to the bill?`}
-            description={`For the day the remedies are installed. Adds its ${quote.lines.length} line${quote.lines.length === 1 ? "" : "s"} (${rupees(quote.total)}) to the bill as charges, and the remedies leave stock.`}
-            submitLabel="Add to bill" busy={accept.isPending} onSubmit={() => accept.mutateAsync(undefined)}>
-            <Field label="Installed on">
+        <FormDialog open onOpenChange={onOpenChange} title={`Installed from quote ${quote.quote_no}`}
+            description="What went in on this visit goes on the bill and leaves stock. The rest stays on the quote for the next visit."
+            submitLabel={pieces ? `Add to bill: ${rupees(thisVisit - discount)}` : "Add to bill"} disabled={pieces === 0}
+            busy={accept.isPending} onSubmit={() => accept.mutateAsync(undefined)}>
+            <Field label="Visit date">
                 <Input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
+            <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">{left.length} item{left.length === 1 ? "" : "s"} left to install</span>
+                <span className="space-x-3">
+                    <button type="button" className="text-primary" onClick={() => setPicked(Object.fromEntries(left.map((l) => [l.id, l.left_to_bill])))}>All</button>
+                    <button type="button" className="text-primary" onClick={() => setPicked({})}>None</button>
+                </span>
+            </div>
+            <ul className="max-h-[40dvh] divide-y divide-amber-900/5 overflow-y-auto rounded-2xl border border-white/70 bg-white/50 dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-white/[0.03]">
+                {left.map((line) => (
+                    <li key={line.id} className="flex items-center gap-2 px-3 py-2">
+                        <span className="min-w-0 flex-1 text-sm">
+                            <span className="block truncate">{line.description}</span>
+                            <span className="block text-xs text-muted-foreground">
+                                {line.billed_quantity > 0 ? `${line.billed_quantity} of ${line.quantity} already in · ` : ""}{rupees(line.unit_price)} each{line.note ? ` · ${line.note}` : ""}
+                            </span>
+                        </span>
+                        <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label={`One less ${line.description}`}
+                            onClick={() => pick(line.id, (picked[line.id] ?? 0) - 1, line.left_to_bill)}><Minus className="h-3 w-3" /></Button>
+                        <span className="w-10 text-center text-sm tabular-nums">{picked[line.id] ?? 0}/{line.left_to_bill}</span>
+                        <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label={`One more ${line.description}`}
+                            onClick={() => pick(line.id, (picked[line.id] ?? 0) + 1, line.left_to_bill)}><Plus className="h-3 w-3" /></Button>
+                    </li>
+                ))}
+            </ul>
+            {discount > 0 && (
+                <p className="text-xs text-muted-foreground">
+                    {rupees(thisVisit)} of items, less {rupees(discount)} of the quote's discount
+                    {completes ? " (the rest of it, as this finishes the quote)." : " (its share for this visit)."}
+                </p>
+            )}
         </FormDialog>
     )
 }
@@ -111,6 +159,7 @@ function AcceptQuoteDialog({ quote, onOpenChange }: { quote: Quote; onOpenChange
 const QUOTE_STATUS: Record<Quote["status"], { label: string; className: string }> = {
     open: { label: "Sent", className: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
     approved: { label: "Approved", className: "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300" },
+    part_billed: { label: "Part installed", className: "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300" },
     accepted: { label: "On the bill", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" },
     declined: { label: "Declined", className: "bg-secondary text-muted-foreground" },
 }
@@ -185,12 +234,12 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                             <Menu items={[
                                 { label: "Share or print", onSelect: () => showDocument(quotePdf(quote)) },
                                 ...(quote.status === "open" ? [{ label: "Mark approved", onSelect: () => setOpen({ kind: "approve", quote }) }] : []),
-                                ...(quote.status === "open" || quote.status === "approved" ? [
+                                ...(["open", "approved", "part_billed"].includes(quote.status) ? [
                                     { label: "Installed: add to bill", onSelect: () => setOpen({ kind: "accept", quote }) },
                                 ] : []),
                                 ...(quote.status === "approved" ? [{ label: "Not approved after all", onSelect: () => unapprove.mutate(quote) }] : []),
-                                ...(quote.status === "open" || quote.status === "approved" ? [
-                                    { label: "Decline", destructive: true, onSelect: () => setOpen({ kind: "void", target: { kind: "quote", item: quote } }) },
+                                ...(["open", "approved", "part_billed"].includes(quote.status) ? [
+                                    { label: quote.status === "part_billed" ? "Rest not going ahead" : "Decline", destructive: true, onSelect: () => setOpen({ kind: "void", target: { kind: "quote", item: quote } }) },
                                 ] : []),
                             ]} />
                         </li>
