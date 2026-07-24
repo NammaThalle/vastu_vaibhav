@@ -160,11 +160,10 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
 async def needed_for_quotes(db: AsyncSession) -> dict[str, int]:
     """Remedies on approved quotes that are not on the bill yet: promised, not yet installed."""
     needed: dict[str, int] = defaultdict(int)
-    quotes = await db.scalars(select(Quote).where(
-        Quote.approved_on.is_not(None), Quote.accepted_at.is_(None), Quote.voided_at.is_(None)))
+    quotes = await db.scalars(select(Quote).where(Quote.approved_on.is_not(None), Quote.voided_at.is_(None)))
     remedies = set(await db.scalars(select(CatalogItem.id).where(CatalogItem.kind == ItemKind.REMEDY)))
     for quote in quotes:
         for line in quote.lines:
-            if line.kind == ChargeKind.CHARGE and line.catalog_item_id in remedies:
-                needed[line.catalog_item_id] += line.quantity
+            if line.kind == ChargeKind.CHARGE and line.catalog_item_id in remedies and line.left_to_bill:
+                needed[line.catalog_item_id] += line.left_to_bill
     return needed

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.api.deps import DB, get_or_404
 from app.documents.render import business, render_pdf, upi_qr
 from app.models import Bill, BillLine, CatalogItem, Charge, Client, Payment, Property, Quote, QuoteLine, Visit
-from app.models.enums import ItemKind, PaymentMethod, VisitStatus
+from app.models.enums import ChargeKind, ItemKind, PaymentMethod, VisitStatus
 from app.schemas.documents import BillCreate, BillOut, QuoteAccept, QuoteApprove, QuoteCreate, QuoteOut
 from app.schemas.ledger import VoidRequest
 from app.services.ledger import today
@@ -137,40 +137,76 @@ async def create_quote(property_id: str, body: QuoteCreate, db: DB) -> QuoteOut:
     quote.lines = lines
     db.add(quote)
     await db.commit()
-    await db.refresh(quote)
-    return QuoteOut.of(quote)
+    return await quote_out(db, quote)
 
 
 async def open_quote(db: DB, quote_id: str) -> Quote:
     quote = await get_or_404(db, Quote, quote_id)
-    if quote.accepted_at or quote.voided_at:
-        raise HTTPException(status_code=400, detail="This quote was already accepted or declined")
+    if quote.voided_at or quote.fully_billed:
+        raise HTTPException(status_code=400, detail="This quote is already on the bill or was declined")
     return quote
+
+
+async def quote_out(db: DB, quote: Quote) -> QuoteOut:
+    """The quote as stored now, with the charges just added counted on its lines."""
+    quote_id = quote.id
+    db.expire_all()
+    return QuoteOut.of(await db.get(Quote, quote_id, populate_existing=True))
 
 
 @router.post("/quotes/{quote_id}/approve", response_model=QuoteOut)
 async def approve_quote(quote_id: str, body: QuoteApprove, db: DB) -> QuoteOut:
-    """The client said yes: its remedies count as needed until it is added to the bill.
+    """The client said yes: its remedies count as needed until they are on the bill.
     Nothing is due yet; an advance is recorded as a payment."""
     quote = await open_quote(db, quote_id)
     quote.approved_on = body.approved_on
     await db.commit()
-    await db.refresh(quote)
-    return QuoteOut.of(quote)
+    return await quote_out(db, quote)
 
 
 @router.post("/quotes/{quote_id}/accept", response_model=QuoteOut)
 async def accept_quote(quote_id: str, body: QuoteAccept, db: DB) -> QuoteOut:
-    """Add every line of the quote to the property's bill as charges."""
+    """Add what was installed on one visit to the bill. Without lines, everything still to bill.
+    Discounts on the quote are shared in proportion to the value billed on each visit; the visit
+    that completes the quote takes the rest, so the total always comes out as quoted."""
     quote = await open_quote(db, quote_id)
-    for line in quote.lines:
-        db.add(Charge(property_id=quote.property_id, catalog_item_id=line.catalog_item_id, kind=line.kind,
-                      description=line.description, note=line.note, quantity=line.quantity,
-                      unit_price=line.unit_price, charge_date=body.charge_date))
-    quote.accepted_at = now()
+    items = [line for line in quote.lines if line.kind == ChargeKind.CHARGE]
+    if body.lines is None:
+        picked = {line.id: line.left_to_bill for line in items if line.left_to_bill}
+    else:
+        by_id = {line.id: line for line in items}
+        picked = {}
+        for pick in body.lines:
+            line = by_id.get(pick.quote_line_id)
+            if line is None:
+                raise HTTPException(status_code=400, detail="That line is not an item on this quote")
+            if pick.quantity > line.left_to_bill:
+                raise HTTPException(status_code=400,
+                                    detail=f"Only {line.left_to_bill} of {line.description} left to bill")
+            picked[line.id] = pick.quantity
+    if not any(picked.values()):
+        raise HTTPException(status_code=400, detail="Pick at least one item installed on this visit")
+
+    def charge(line: QuoteLine, quantity: int, unit_price: int) -> Charge:
+        return Charge(property_id=quote.property_id, quote_line_id=line.id, catalog_item_id=line.catalog_item_id,
+                      kind=line.kind, description=line.description, note=line.note, quantity=quantity,
+                      unit_price=unit_price, charge_date=body.charge_date)
+
+    for line in items:
+        if picked.get(line.id):
+            db.add(charge(line, picked[line.id], line.unit_price))
+    completes = all(line.left_to_bill == picked.get(line.id, 0) for line in items)
+    items_total = sum(line.amount for line in items)
+    this_visit = sum(picked.get(line.id, 0) * line.unit_price for line in items)
+    for discount in (line for line in quote.lines if line.kind == ChargeKind.DISCOUNT):
+        share = discount.left_to_bill if completes or not items_total else \
+            min(discount.left_to_bill, round(discount.amount * this_visit / items_total))
+        if share:
+            db.add(charge(discount, 1, share))
+    if completes:
+        quote.accepted_at = now()
     await db.commit()
-    await db.refresh(quote)
-    return QuoteOut.of(quote)
+    return await quote_out(db, quote)
 
 
 @router.post("/quotes/{quote_id}/void", response_model=QuoteOut)
@@ -178,8 +214,7 @@ async def decline_quote(quote_id: str, body: VoidRequest, db: DB) -> QuoteOut:
     quote = await open_quote(db, quote_id)
     quote.voided_at, quote.void_reason = now(), body.reason
     await db.commit()
-    await db.refresh(quote)
-    return QuoteOut.of(quote)
+    return await quote_out(db, quote)
 
 
 @router.get("/quotes/{quote_id}/pdf", responses=PDF, response_class=Response)

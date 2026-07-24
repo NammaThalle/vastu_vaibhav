@@ -86,6 +86,43 @@ async def test_quote_accept_adds_charges(api):
     assert again.status_code == 400
 
 
+async def test_quote_installed_over_two_visits(api):
+    pid = (await new_client(api))["properties"][0]["id"]
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    door = await catalog_item(api, "Door Blocker", 5)
+    quote = (await api.post(f"/api/v1/properties/{pid}/quotes", json={"issued_on": "2026-11-20", "lines": [
+        {"catalog_item_id": toilet["id"], "quantity": 4}, {"catalog_item_id": door["id"], "quantity": 2},
+        {"kind": "discount", "description": "BNI Member Discount", "unit_price": 900}]})).json()
+    assert quote["total"] == 8100
+    toilet_line, door_line, _ = quote["lines"]
+
+    # First visit: 2 toilet blockers. 3,000 of 9,000 is a third, so a third of the discount.
+    first = (await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-25", "lines": [
+        {"quote_line_id": toilet_line["id"], "quantity": 2}]})).json()
+    assert first["status"] == "part_billed"
+    assert [l["left_to_bill"] for l in first["lines"]] == [2, 2, 600]
+    assert (await api.get(f"/api/v1/properties/{pid}")).json()["summary"]["billed"] == 3000 - 300
+
+    too_many = await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-30", "lines": [
+        {"quote_line_id": toilet_line["id"], "quantity": 3}]})
+    assert too_many.status_code == 400 and "Only 2" in too_many.json()["detail"]
+
+    # Last visit: the rest. The bill comes to the quoted total exactly.
+    last = (await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-30"})).json()
+    assert last["status"] == "accepted" and all(l["left_to_bill"] == 0 for l in last["lines"])
+    detail = (await api.get(f"/api/v1/properties/{pid}")).json()
+    assert detail["summary"]["billed"] == 8100
+    assert sorted((c["charge_date"], c["kind"], c["quantity"], c["unit_price"]) for c in detail["charges"]) == [
+        ("2026-11-25", "charge", 2, 1500), ("2026-11-25", "discount", 1, 300),
+        ("2026-11-30", "charge", 2, 1500), ("2026-11-30", "charge", 2, 1500), ("2026-11-30", "discount", 1, 600)]
+
+    # Voiding a charge puts that piece back on the quote, still to bill.
+    toilet_charge = next(c for c in detail["charges"] if c["charge_date"] == "2026-11-25" and c["kind"] == "charge")
+    await api.post(f"/api/v1/charges/{toilet_charge['id']}/void", json={"reason": "Not installed after all"})
+    reopened = (await api.get(f"/api/v1/properties/{pid}")).json()["quotes"][0]
+    assert reopened["status"] == "part_billed" and reopened["lines"][0]["left_to_bill"] == 2
+
+
 async def test_quote_decline(api):
     pid = (await new_client(api))["properties"][0]["id"]
     quote = (await api.post(f"/api/v1/properties/{pid}/quotes", json={
