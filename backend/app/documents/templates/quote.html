@@ -15,7 +15,7 @@
 <table class="lines">
   <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
   <tbody>
-  {% for line in quote.lines %}
+  {% for line in lines %}
   <tr>
     <td><div class="desc">{{ loop.index }}. {{ line.description }}{% if line.note %} <span class="where">· {{ line.note }}</span>{% endif %}</div></td>
     <td class="num">{{ line.quantity }}</td>

@@ -4,10 +4,13 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DB, get_or_404
 from app.models import (
-    CatalogItem, Charge, Client, Property, QuoteLine, StockAdjustment, SupplierProduct, SupplierProductPart,
+    CatalogGroup, CatalogItem, Charge, Client, Property, QuoteLine, StockAdjustment, SupplierProduct,
+    SupplierProductPart,
 )
 from app.models.enums import AdjustmentKind
-from app.schemas.catalog import CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, HomeUse, ItemUsage, ItemUse
+from app.schemas.catalog import (
+    CatalogGroupIn, CatalogGroupOut, CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, HomeUse, ItemUsage, ItemUse,
+)
 from app.services.stock import cost_on, purchase_history
 
 router = APIRouter()
@@ -25,6 +28,53 @@ async def items_in_use(db: DB) -> set[str]:
 def out(item: CatalogItem, used: set[str]) -> CatalogItemOut:
     return CatalogItemOut.model_validate(item).model_copy(update={"in_use": item.id in used})
 
+
+# Groups
+
+async def _group_or_400(db: DB, group_id: str | None) -> None:
+    if group_id is not None and await db.get(CatalogGroup, group_id) is None:
+        raise HTTPException(status_code=400, detail="That group does not exist")
+
+
+@router.get("/groups", response_model=list[CatalogGroupOut])
+async def list_groups(db: DB) -> list[CatalogGroup]:
+    return list(await db.scalars(select(CatalogGroup).order_by(CatalogGroup.position, CatalogGroup.name)))
+
+
+@router.post("/groups", response_model=CatalogGroupOut, status_code=201)
+async def add_group(body: CatalogGroupIn, db: DB) -> CatalogGroup:
+    if await db.scalar(select(CatalogGroup.id).where(func.lower(CatalogGroup.name) == body.name.strip().lower())):
+        raise HTTPException(status_code=409, detail="There is already a group with that name")
+    last = await db.scalar(select(func.max(CatalogGroup.position))) or 0
+    group = CatalogGroup(name=body.name.strip(), printed_name=(body.printed_name or "").strip() or None, position=last + 1)
+    db.add(group)
+    await db.commit()
+    return group
+
+
+@router.patch("/groups/{group_id}", response_model=CatalogGroupOut)
+async def update_group(group_id: str, body: CatalogGroupIn, db: DB) -> CatalogGroup:
+    """Renaming the printed name changes quotes printed from now on; issued bills keep theirs."""
+    group = await get_or_404(db, CatalogGroup, group_id)
+    group.name, group.printed_name = body.name.strip(), (body.printed_name or "").strip() or None
+    try:
+        await db.commit()
+    except IntegrityError:
+        raise HTTPException(status_code=409, detail="There is already a group with that name")
+    return group
+
+
+@router.delete("/groups/{group_id}", status_code=204)
+async def delete_group(group_id: str, db: DB) -> Response:
+    group = await get_or_404(db, CatalogGroup, group_id)
+    if await db.scalar(select(CatalogItem.id).where(CatalogItem.group_id == group.id).limit(1)):
+        raise HTTPException(status_code=409, detail="Move its items to another group first")
+    await db.delete(group)
+    await db.commit()
+    return Response(status_code=204)
+
+
+# Items
 
 @router.get("", response_model=list[CatalogItemOut])
 async def list_catalog(db: DB, include_inactive: bool = False) -> list[CatalogItemOut]:
@@ -80,6 +130,7 @@ async def add_catalog_item(body: CatalogItemCreate, db: DB) -> CatalogItem:
     ))
     if same:
         raise HTTPException(status_code=409, detail="That item is already in the catalog")
+    await _group_or_400(db, body.group_id)
     item = CatalogItem(**body.model_dump())
     db.add(item)
     try:
@@ -93,6 +144,7 @@ async def add_catalog_item(body: CatalogItemCreate, db: DB) -> CatalogItem:
 async def update_catalog_item(item_id: str, body: CatalogItemUpdate, db: DB) -> CatalogItemOut:
     """Price changes apply to new charges only; past bills keep the price they were sold at."""
     item = await get_or_404(db, CatalogItem, item_id)
+    await _group_or_400(db, body.group_id)
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
     await db.commit()

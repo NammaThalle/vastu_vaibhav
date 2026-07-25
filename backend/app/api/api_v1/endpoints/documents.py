@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from sqlalchemy import select
 
 from app.api.deps import DB, get_or_404
+from app.documents.printing import printed_lines, printed_names
 from app.documents.render import business, render_pdf, upi_qr
 from app.models import Bill, BillLine, CatalogItem, Charge, Client, Payment, Property, Quote, QuoteLine, Visit
 from app.models.enums import ChargeKind, ItemKind, PaymentMethod, VisitStatus
@@ -87,9 +88,10 @@ async def create_bill(property_id: str, body: BillCreate, db: DB) -> Bill:
     fy = fiscal_year(body.issued_on)
     bill = Bill(property_id=prop.id, issued_on=body.issued_on, fiscal_year=fy,
                 bill_seq=await next_seq(db, "bill", fy), paid=paid)
+    names = await printed_names(db)
     bill.lines = [
         BillLine(position=i, kind=c.kind, description=c.description, note=c.note, quantity=c.quantity,
-                 unit_price=c.unit_price, charge_date=c.charge_date)
+                 unit_price=c.unit_price, charge_date=c.charge_date, printed_as=names.get(c.catalog_item_id))
         for i, c in enumerate(charges, start=1)
     ]
     db.add(bill)
@@ -108,12 +110,15 @@ async def void_bill(bill_id: str, body: VoidRequest, db: DB) -> Bill:
 
 
 @router.get("/bills/{bill_id}/pdf", responses=PDF, response_class=Response)
-async def bill_pdf(bill_id: str, db: DB) -> Response:
+async def bill_pdf(bill_id: str, db: DB, detail: bool = False) -> Response:
+    """detail=true prints every line as recorded (for the installer); otherwise grouped items
+    print as one line under the name they had when the bill was issued."""
     bill = await get_or_404(db, Bill, bill_id)
+    lines = printed_lines(bill.lines, (lambda line: None) if detail else (lambda line: line.printed_as), by_date=True)
     prop, client = await property_and_client(db, bill.property_id)
     payments = [p for p in await live_payments(db, prop.id) if p.paid_on <= bill.issued_on]
     pdf = await run_in_threadpool(
-        render_pdf, "bill.html", bill=bill, client=client, prop=prop, payments=payments, methods=METHODS,
+        render_pdf, "bill.html", bill=bill, lines=lines, client=client, prop=prop, payments=payments, methods=METHODS,
         due=bill.balance, upi_qr=None if bill.voided_at else upi_qr(business(), bill.balance, bill.bill_no))
     return pdf_response(pdf, f"Bill {bill.bill_no} {client.name}")
 
@@ -218,10 +223,13 @@ async def decline_quote(quote_id: str, body: VoidRequest, db: DB) -> QuoteOut:
 
 
 @router.get("/quotes/{quote_id}/pdf", responses=PDF, response_class=Response)
-async def quote_pdf(quote_id: str, db: DB) -> Response:
+async def quote_pdf(quote_id: str, db: DB, detail: bool = False) -> Response:
+    """detail=true prints every line as recorded; otherwise grouped items print as one line."""
     quote = await get_or_404(db, Quote, quote_id)
     prop, client = await property_and_client(db, quote.property_id)
-    pdf = await run_in_threadpool(render_pdf, "quote.html", quote=quote, client=client, prop=prop)
+    names = {} if detail else await printed_names(db)
+    lines = printed_lines(quote.lines, lambda line: names.get(line.catalog_item_id))
+    pdf = await run_in_threadpool(render_pdf, "quote.html", quote=quote, lines=lines, client=client, prop=prop)
     return pdf_response(pdf, f"Quote {quote.quote_no} {client.name}")
 
 

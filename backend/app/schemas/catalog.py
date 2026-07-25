@@ -9,11 +9,26 @@ from app.schemas.common import ORMModel, Rupees, ShortText
 BottleSize = Literal[5, 15]
 
 
+class CatalogGroupIn(BaseModel):
+    name: ShortText
+    printed_name: str | None = Field(default=None, max_length=100,
+                                     description="Prints its items as one line under this name; empty prints each "
+                                                 "item's own name")
+
+
+class CatalogGroupOut(ORMModel):
+    id: str
+    name: str
+    printed_name: str | None
+    position: int
+
+
 class CatalogItemCreate(BaseModel):
     kind: ItemKind
     name: ShortText
     size_ml: BottleSize | None = None
     unit_price: Rupees
+    group_id: str | None = None
 
     @model_validator(mode="after")
     def size_matches_kind(self):
@@ -30,6 +45,7 @@ class CatalogItemUpdate(BaseModel):
     name: ShortText | None = None
     unit_price: Rupees | None = None
     is_active: bool | None = None
+    group_id: str | None = None
 
 
 class CatalogItemOut(ORMModel):
@@ -39,6 +55,7 @@ class CatalogItemOut(ORMModel):
     size_ml: int | None
     unit_price: int
     is_active: bool
+    group_id: str | None
     in_use: bool = Field(False, description="On a charge, bill, quote or stock count, so it can be hidden but not deleted")
 
 

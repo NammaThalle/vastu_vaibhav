@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.documents.printing import printed_lines
 from app.documents.render import Business, indian_number, render_html, upi_link
 from app.documents.words import rupees_in_words
 from tests.test_api_flow import catalog_item, new_client
@@ -177,6 +178,42 @@ def test_bill_html_shows_where_each_remedy_goes():
     bill = SimpleNamespace(bill_no="B/2026-27/0001", total=5000, paid=0, balance=5000, voided_at=None,
                            issued_on=date(2026, 11, 22), lines=[line])
     person = SimpleNamespace(name="Asha Naik", label="Flat 4", address=None, phone=None)
-    html = render_html("bill.html", bill=bill, client=person, prop=person, payments=[], methods={}, due=5000,
-                       upi_qr=None)
+    html = render_html("bill.html", bill=bill, lines=bill.lines, client=person, prop=person, payments=[], methods={},
+                       due=5000, upi_qr=None)
     assert "Door Blocker (15ml)" in html and "· Shutter" in html and "₹5,000" in html
+
+
+def test_grouped_items_print_as_one_line():
+    day = date(2026, 11, 20)
+    line = lambda description, qty, price, kind="charge", printed=None, note=None: SimpleNamespace(
+        description=description, note=note, quantity=qty, unit_price=price, kind=kind, charge_date=day, printed_as=printed)
+    lines = [line("ADITI Devta (N7) Balancer (5ml)", 1, 1500, printed="Devta Balancer (5ml)", note="North"),
+             line("Door Blocker (5ml)", 2, 1500, note="Entrance"),
+             line("BRAHMA Devta Balancer (5ml)", 2, 1500, printed="Devta Balancer (5ml)"),
+             line("BRAHMA Devta Balancer (15ml)", 1, 2500, printed="Devta Balancer (15ml)"),
+             line("BNI Member Discount", 1, 650, kind="discount")]
+    printed = printed_lines(lines, lambda l: l.printed_as, by_date=True)
+    assert [(p.description, p.quantity, p.unit_price, p.note) for p in printed] == [
+        ("Devta Balancer (5ml)", 3, 1500, None), ("Door Blocker (5ml)", 2, 1500, "Entrance"),
+        ("Devta Balancer (15ml)", 1, 2500, None), ("BNI Member Discount", 1, 650, None)]
+    assert sum(p.signed_amount for p in printed) == 3 * 1500 + 3000 + 2500 - 650
+    detailed = printed_lines(lines, lambda l: None)
+    assert [p.description for p in detailed] == [l.description for l in lines]
+
+
+async def test_catalog_groups(api):
+    groups = (await api.get("/api/v1/catalog/groups")).json()
+    assert [(g["name"], g["printed_name"]) for g in groups][:2] == [
+        ("Devta Balancers", "Devta Balancer"), ("Direction Balancers", "Direction Balancer")]
+    yantras = (await api.post("/api/v1/catalog/groups", json={"name": "Pyramids", "printed_name": "Vastu Pyramid"})).json()
+    assert (yantras["printed_name"], yantras["position"]) == ("Vastu Pyramid", len(groups) + 1)
+    assert (await api.post("/api/v1/catalog/groups", json={"name": "pyramids"})).status_code == 409
+
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    moved = await api.patch(f"/api/v1/catalog/{toilet['id']}", json={"group_id": yantras["id"]})
+    assert moved.status_code == 200 and moved.json()["group_id"] == yantras["id"]
+    assert (await api.patch(f"/api/v1/catalog/{toilet['id']}", json={"group_id": "nope"})).status_code == 400
+    assert (await api.delete(f"/api/v1/catalog/groups/{yantras['id']}")).status_code == 409   # not empty
+
+    renamed = (await api.patch(f"/api/v1/catalog/groups/{yantras['id']}", json={"name": "Pyramids", "printed_name": ""})).json()
+    assert renamed["printed_name"] is None
