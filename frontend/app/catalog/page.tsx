@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Pencil, Plus } from "lucide-react"
+import { ChevronDown, Pencil, Plus } from "lucide-react"
 
 import { Empty, ErrorMessage, Field, Loading, NativeSelect, PageHeader } from "@/components/common"
 import { StockBadge, StockPanel } from "@/components/stock/StockPanel"
@@ -134,11 +134,12 @@ function ItemRow({ item, stock, groups }: { item: CatalogItem; stock?: StockItem
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <span>{item.size_ml ? `${item.size_ml}ml bottle` : "Per piece"}</span>
                         {stock && <StockBadge inStock={stock.in_stock} low={stock.low} counted={Boolean(stock.counted_on)} />}
-                        <select aria-label={`Group of ${item.name}`} value={item.group_id ?? ""}
-                            onChange={(e) => update.mutate({ group_id: e.target.value || null })}
-                            className="max-w-[9rem] truncate rounded bg-transparent text-xs text-muted-foreground hover:text-foreground">
-                            <option value="">No group</option>
-                            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        <select aria-label={`Move ${item.name} to another group`} value=""
+                            onChange={(e) => e.target.value && update.mutate({ group_id: e.target.value === "none" ? null : e.target.value })}
+                            className="w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 text-xs text-primary underline-offset-2 hover:underline">
+                            <option value="">Move</option>
+                            {groups.filter((g) => g.id !== item.group_id).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                            {item.group_id && <option value="none">No group</option>}
                         </select>
                         {stock?.latest_cost != null ? (
                             <span title="Latest purchase, after its discounts">
@@ -180,6 +181,8 @@ export default function CatalogPage() {
     const [showHidden, setShowHidden] = React.useState(false)
     const [adding, setAdding] = React.useState(false)
     const [editingGroup, setEditingGroup] = React.useState<CatalogGroup | "new" | null>(null)
+    const [folded, setFolded] = React.useState<Set<string>>(new Set())
+    const fold = (key: string) => setFolded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next })
     const catalog = useCatalog(true)
     const groups = useCatalogGroups().data ?? []
     const stock = useStock()
@@ -214,9 +217,11 @@ export default function CatalogPage() {
                         <section key={section.group?.id ?? "none"}>
                             {kind === "remedy" && (
                                 <div className="mb-1.5 flex items-center gap-2 px-1">
-                                    <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                    <button className="flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+                                        aria-expanded={!folded.has(section.group?.id ?? "none")} onClick={() => fold(section.group?.id ?? "none")}>
+                                        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", folded.has(section.group?.id ?? "none") && "-rotate-90")} />
                                         {section.group?.name ?? "No group"} · {section.items.length}
-                                    </h2>
+                                    </button>
                                     {section.group && (
                                         <>
                                             <span className="truncate text-xs text-muted-foreground">
@@ -228,9 +233,11 @@ export default function CatalogPage() {
                                     )}
                                 </div>
                             )}
-                            <ul className="divide-y divide-amber-900/5 glass-card dark:divide-white/[0.06]">
-                                {section.items.map((item) => <ItemRow key={item.id} item={item} stock={stockById.get(item.id)} groups={groups} />)}
-                            </ul>
+                            {!folded.has(section.group?.id ?? "none") && (
+                                <ul className="divide-y divide-amber-900/5 glass-card dark:divide-white/[0.06]">
+                                    {section.items.map((item) => <ItemRow key={item.id} item={item} stock={stockById.get(item.id)} groups={groups} />)}
+                                </ul>
+                            )}
                         </section>
                     ))}
                 </div>
