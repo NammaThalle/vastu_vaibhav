@@ -10,19 +10,20 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, unwrap, type CatalogItem, type Schemas } from "@/lib/api/client"
 import { rupees, todayIso } from "@/lib/format"
-import { useAction, useCatalog } from "@/lib/queries"
+import { bySection } from "@/lib/catalog-groups"
+import { useAction, useCatalog, useCatalogGroups } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 type Tab = "remedy" | "service" | "other"
 
 /** Catalog items grouped by name, so a remedy shows once with its 5ml/15ml choices.
  *  A remedy without a size is sold per piece. */
-type Group = { name: string; bySize: Map<number | null, CatalogItem> }
+type Group = { name: string; bySize: Map<number | null, CatalogItem>; group_id: string | null }
 
 function groupItems(items: CatalogItem[], kind: "remedy" | "service"): Group[] {
     const groups = new Map<string, Group>()
     for (const item of items.filter((i) => i.kind === kind)) {
-        const group = groups.get(item.name) ?? { name: item.name, bySize: new Map() }
+        const group = groups.get(item.name) ?? { name: item.name, bySize: new Map(), group_id: item.group_id ?? null }
         group.bySize.set(item.size_ml, item)
         groups.set(item.name, group)
     }
@@ -115,6 +116,7 @@ export function ItemsDialog({
     mode?: "charges" | "quote"
 }) {
     const catalog = useCatalog()
+    const catalogGroups = useCatalogGroups().data ?? []
     const [tab, setTab] = React.useState<Tab>("remedy")
     const [query, setQuery] = React.useState("")
     const [date, setDate] = React.useState(todayIso())
@@ -214,8 +216,17 @@ export function ItemsDialog({
                         <Input className="pl-9" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
                     </div>
                     <ul className="h-[42dvh] divide-y divide-amber-900/5 overflow-y-auto rounded-2xl border border-white/70 bg-white/50 dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-white/[0.03]">
-                        {shown.map((group) => (
-                            <GroupRow key={group.name} group={group} quantities={quantities} setQuantity={setQuantity} notes={notes} setNote={setNote} />
+                        {bySection(shown, tab === "remedy" ? catalogGroups : []).map((section) => (
+                            <React.Fragment key={section.group?.id ?? "none"}>
+                                {tab === "remedy" && catalogGroups.length > 0 && (
+                                    <li className="sticky top-0 z-10 bg-secondary/90 px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground backdrop-blur">
+                                        {section.group?.name ?? "No group"}
+                                    </li>
+                                )}
+                                {section.items.map((group) => (
+                                    <GroupRow key={group.name} group={group} quantities={quantities} setQuantity={setQuantity} notes={notes} setNote={setNote} />
+                                ))}
+                            </React.Fragment>
                         ))}
                         {shown.length === 0 && <li className="p-4 text-center text-sm text-muted-foreground">Nothing found. Use Other, or add it in Catalog.</li>}
                     </ul>

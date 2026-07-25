@@ -28,7 +28,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Bill Pdf */
+        /**
+         * Bill Pdf
+         * @description detail=true prints every line as recorded (for the installer); otherwise grouped items
+         *     print as one line under the name they had when the bill was issued.
+         */
         get: operations["bill_pdf_api_v1_bills__bill_id__pdf_get"];
         put?: never;
         post?: never;
@@ -71,6 +75,45 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Groups */
+        get: operations["list_groups_api_v1_catalog_groups_get"];
+        put?: never;
+        /** Add Group */
+        post: operations["add_group_api_v1_catalog_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Group */
+        delete: operations["delete_group_api_v1_catalog_groups__group_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Group
+         * @description Renaming the printed name changes quotes printed from now on; issued bills keep theirs.
+         */
+        patch: operations["update_group_api_v1_catalog_groups__group_id__patch"];
         trace?: never;
     };
     "/api/v1/catalog/{item_id}": {
@@ -561,7 +604,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Quote Pdf */
+        /**
+         * Quote Pdf
+         * @description detail=true prints every line as recorded; otherwise grouped items print as one line.
+         */
         get: operations["quote_pdf_api_v1_quotes__quote_id__pdf_get"];
         put?: never;
         post?: never;
@@ -942,8 +988,31 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** CatalogGroupIn */
+        CatalogGroupIn: {
+            /** Name */
+            name: string;
+            /**
+             * Printed Name
+             * @description Prints its items as one line under this name; empty prints each item's own name
+             */
+            printed_name?: string | null;
+        };
+        /** CatalogGroupOut */
+        CatalogGroupOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Printed Name */
+            printed_name: string | null;
+        };
         /** CatalogItemCreate */
         CatalogItemCreate: {
+            /** Group Id */
+            group_id?: string | null;
             kind: components["schemas"]["ItemKind"];
             /** Name */
             name: string;
@@ -957,6 +1026,8 @@ export interface components {
         };
         /** CatalogItemOut */
         CatalogItemOut: {
+            /** Group Id */
+            group_id: string | null;
             /** Id */
             id: string;
             /**
@@ -977,6 +1048,8 @@ export interface components {
         };
         /** CatalogItemUpdate */
         CatalogItemUpdate: {
+            /** Group Id */
+            group_id?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -2169,7 +2242,9 @@ export interface operations {
     };
     bill_pdf_api_v1_bills__bill_id__pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                detail?: boolean;
+            };
             header?: never;
             path: {
                 bill_id: string;
@@ -2284,6 +2359,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_groups_api_v1_catalog_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogGroupOut"][];
+                };
+            };
+        };
+    };
+    add_group_api_v1_catalog_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogGroupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogGroupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_group_api_v1_catalog_groups__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_api_v1_catalog_groups__group_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogGroupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogGroupOut"];
                 };
             };
             /** @description Validation Error */
@@ -3211,7 +3403,9 @@ export interface operations {
     };
     quote_pdf_api_v1_quotes__quote_id__pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                detail?: boolean;
+            };
             header?: never;
             path: {
                 quote_id: string;

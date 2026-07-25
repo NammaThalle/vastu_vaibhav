@@ -14,6 +14,7 @@ export const keys = {
     client: (id: string) => ["client", id] as const,
     property: (id: string) => ["property", id] as const,
     catalog: (all = false) => ["catalog", all] as const,
+    catalogGroups: ["catalog-groups"] as const,
     itemUsage: (id: string) => ["catalog-usage", id] as const,
     users: ["users"] as const,
     stock: ["stock"] as const,
@@ -40,6 +41,9 @@ export const useProperty = (id: string) =>
         queryFn: () => unwrap(api.GET("/api/v1/properties/{property_id}", { params: { path: { property_id: id } } })),
         enabled: Boolean(id),
     })
+
+export const useCatalogGroups = () =>
+    useQuery({ queryKey: keys.catalogGroups, queryFn: () => unwrap(api.GET("/api/v1/catalog/groups")) })
 
 export const useCatalog = (includeInactive = false) =>
     useQuery({

@@ -143,8 +143,82 @@
         "title": "Body_login_access_token_api_v1_login_access_token_post",
         "type": "object"
       },
+      "CatalogGroupIn": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "printed_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prints its items as one line under this name; empty prints each item's own name",
+            "title": "Printed Name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CatalogGroupIn",
+        "type": "object"
+      },
+      "CatalogGroupOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "printed_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "printed_name",
+          "position"
+        ],
+        "title": "CatalogGroupOut",
+        "type": "object"
+      },
       "CatalogItemCreate": {
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "kind": {
             "$ref": "#/components/schemas/ItemKind"
           },
@@ -186,6 +260,17 @@
       },
       "CatalogItemOut": {
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -230,6 +315,7 @@
           "size_ml",
           "unit_price",
           "is_active",
+          "group_id",
           "in_use"
         ],
         "title": "CatalogItemOut",
@@ -237,6 +323,17 @@
       },
       "CatalogItemUpdate": {
         "properties": {
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -3758,6 +3855,7 @@
     },
     "/api/v1/bills/{bill_id}/pdf": {
       "get": {
+        "description": "detail=true prints every line as recorded (for the installer); otherwise grouped items\nprint as one line under the name they had when the bill was issued.",
         "operationId": "bill_pdf_api_v1_bills__bill_id__pdf_get",
         "parameters": [
           {
@@ -3767,6 +3865,16 @@
             "schema": {
               "title": "Bill Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detail",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Detail",
+              "type": "boolean"
             }
           }
         ],
@@ -3947,6 +4055,176 @@
           }
         ],
         "summary": "Add Catalog Item",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/groups": {
+      "get": {
+        "operationId": "list_groups_api_v1_catalog_groups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogGroupOut"
+                  },
+                  "title": "Response List Groups Api V1 Catalog Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "List Groups",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "add_group_api_v1_catalog_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogGroupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogGroupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Add Group",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/groups/{group_id}": {
+      "delete": {
+        "operationId": "delete_group_api_v1_catalog_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Delete Group",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "patch": {
+        "description": "Renaming the printed name changes quotes printed from now on; issued bills keep theirs.",
+        "operationId": "update_group_api_v1_catalog_groups__group_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogGroupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogGroupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Update Group",
         "tags": [
           "catalog"
         ]
@@ -5360,6 +5638,7 @@
     },
     "/api/v1/quotes/{quote_id}/pdf": {
       "get": {
+        "description": "detail=true prints every line as recorded; otherwise grouped items print as one line.",
         "operationId": "quote_pdf_api_v1_quotes__quote_id__pdf_get",
         "parameters": [
           {
@@ -5369,6 +5648,16 @@
             "schema": {
               "title": "Quote Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detail",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Detail",
+              "type": "boolean"
             }
           }
         ],

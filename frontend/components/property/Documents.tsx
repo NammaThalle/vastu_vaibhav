@@ -33,6 +33,11 @@ export const billPdf = (bill: Bill, clientName: string): DocumentRequest => ({
 
 const quotePdf = (quote: Quote): DocumentRequest => ({ title: `Quote ${quote.quote_no}`, path: `/api/v1/quotes/${quote.id}/pdf` })
 
+/** Every item by its own name, with where it goes: for the installer, not the client. */
+const detailed = (request: DocumentRequest): DocumentRequest => ({
+    title: `${request.title}, detailed`, path: `${request.path}?detail=true`, shareText: request.shareText && `${request.shareText} (detailed)`,
+})
+
 function Menu({ items }: { items: { label: string; onSelect: () => void; destructive?: boolean }[] }) {
     return (
         <DropdownMenu>
@@ -212,6 +217,7 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                             </button>
                             <Menu items={[
                                 { label: "Share or print", onSelect: () => showDocument(billPdf(bill, property.client.name)) },
+                                { label: "Detailed list (for installing)", onSelect: () => showDocument(detailed(billPdf(bill, property.client.name))) },
                                 ...(bill.voided_at ? [] : [{ label: "Cancel this bill", destructive: true, onSelect: () => setOpen({ kind: "void", target: { kind: "bill", item: bill } }) }]),
                             ]} />
                         </li>
@@ -233,6 +239,7 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                             </button>
                             <Menu items={[
                                 { label: "Share or print", onSelect: () => showDocument(quotePdf(quote)) },
+                                { label: "Detailed list (for installing)", onSelect: () => showDocument(detailed(quotePdf(quote))) },
                                 ...(quote.status === "open" ? [{ label: "Mark approved", onSelect: () => setOpen({ kind: "approve", quote }) }] : []),
                                 ...(["open", "approved", "part_billed"].includes(quote.status) ? [
                                     { label: "Installed: add to bill", onSelect: () => setOpen({ kind: "accept", quote }) },

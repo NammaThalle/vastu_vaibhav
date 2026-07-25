@@ -2,22 +2,23 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Plus } from "lucide-react"
+import { Pencil, Plus } from "lucide-react"
 
 import { Empty, ErrorMessage, Field, Loading, NativeSelect, PageHeader } from "@/components/common"
 import { StockBadge, StockPanel } from "@/components/stock/StockPanel"
 import { FormDialog } from "@/components/FormDialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { api, unwrap, type CatalogItem, type StockItem } from "@/lib/api/client"
+import { api, unwrap, type CatalogGroup, type CatalogItem, type StockItem } from "@/lib/api/client"
+import { bySection } from "@/lib/catalog-groups"
 import { rupees } from "@/lib/format"
-import { useAction, useCatalog, useStock } from "@/lib/queries"
+import { useAction, useCatalog, useCatalogGroups, useStock } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 type Kind = "remedy" | "service"
 
-function AddItem({ kind, open, onOpenChange }: { kind: Kind; open: boolean; onOpenChange: (o: boolean) => void }) {
-    const [values, setValues] = React.useState({ name: "", size_ml: "5", unit_price: "" })
+function AddItem({ kind, groups, open, onOpenChange }: { kind: Kind; groups: CatalogGroup[]; open: boolean; onOpenChange: (o: boolean) => void }) {
+    const [values, setValues] = React.useState({ name: "", size_ml: "5", unit_price: "", group_id: "" })
     const add = useAction(
         () =>
             unwrap(
@@ -27,6 +28,7 @@ function AddItem({ kind, open, onOpenChange }: { kind: Kind; open: boolean; onOp
                         name: values.name.trim(),
                         size_ml: kind === "remedy" && values.size_ml ? (Number(values.size_ml) as 5 | 15) : null,
                         unit_price: Number(values.unit_price),
+                        group_id: kind === "remedy" && values.group_id ? values.group_id : null,
                     },
                 }),
             ),
@@ -47,10 +49,45 @@ function AddItem({ kind, open, onOpenChange }: { kind: Kind; open: boolean; onOp
                     </NativeSelect>
                 </Field>
             )}
+            {kind === "remedy" && (
+                <Field label="Group">
+                    <NativeSelect value={values.group_id} onChange={(e) => setValues({ ...values, group_id: e.target.value })}>
+                        <option value="">No group</option>
+                        {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </NativeSelect>
+                </Field>
+            )}
             <Field label="Price (Rs)">
                 <Input type="number" inputMode="numeric" min={0} step={1} required value={values.unit_price}
                     onChange={(e) => setValues({ ...values, unit_price: e.target.value })} />
             </Field>
+        </FormDialog>
+    )
+}
+
+/** A group's name, and the name its items print as on quotes and bills (empty: each item's own name). */
+function GroupDialog({ group, onOpenChange }: { group: CatalogGroup | null; onOpenChange: (o: boolean) => void }) {
+    const [values, setValues] = React.useState({ name: group?.name ?? "", printed_name: group?.printed_name ?? "" })
+    const body = { name: values.name.trim(), printed_name: values.printed_name.trim() || null }
+    const save = useAction(
+        () => group
+            ? unwrap(api.PATCH("/api/v1/catalog/groups/{group_id}", { params: { path: { group_id: group.id } }, body }))
+            : unwrap(api.POST("/api/v1/catalog/groups", { body })),
+        group ? "Group saved" : "Group added",
+    )
+    return (
+        <FormDialog open onOpenChange={onOpenChange} title={group ? `Edit ${group.name}` : "New group"}
+            busy={save.isPending} onSubmit={() => save.mutateAsync(undefined)}>
+            <Field label="Group name">
+                <Input required autoFocus value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} />
+            </Field>
+            <Field label="On quotes and bills, print as" hint="Leave empty to print each item's own name">
+                <Input value={values.printed_name} placeholder="e.g. Devta Balancer" onChange={(e) => setValues({ ...values, printed_name: e.target.value })} />
+            </Field>
+            <p className="text-xs text-muted-foreground">
+                With a name here, the client sees one line per size and price, like "{values.printed_name.trim() || "Devta Balancer"} (5ml) x 21".
+                The app still keeps each item for stock, cost and installing. Bills already issued keep how they printed.
+            </p>
         </FormDialog>
     )
 }
@@ -72,12 +109,12 @@ function DeleteItem({ item, open, onOpenChange }: { item: CatalogItem; open: boo
 
 /** Tap a price to change it. New prices only apply to charges added from now on.
  *  Items never used can be deleted; used ones can only be hidden, since past records need them. */
-function ItemRow({ item, stock }: { item: CatalogItem; stock?: StockItem }) {
+function ItemRow({ item, stock, groups }: { item: CatalogItem; stock?: StockItem; groups: CatalogGroup[] }) {
     const [editing, setEditing] = React.useState(false)
     const [deleting, setDeleting] = React.useState(false)
     const [price, setPrice] = React.useState(String(item.unit_price))
     const update = useAction(
-        (body: { unit_price?: number; is_active?: boolean }) =>
+        (body: { unit_price?: number; is_active?: boolean; group_id?: string | null }) =>
             unwrap(api.PATCH("/api/v1/catalog/{item_id}", { params: { path: { item_id: item.id } }, body })),
     )
 
@@ -97,6 +134,12 @@ function ItemRow({ item, stock }: { item: CatalogItem; stock?: StockItem }) {
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <span>{item.size_ml ? `${item.size_ml}ml bottle` : "Per piece"}</span>
                         {stock && <StockBadge inStock={stock.in_stock} low={stock.low} counted={Boolean(stock.counted_on)} />}
+                        <select aria-label={`Group of ${item.name}`} value={item.group_id ?? ""}
+                            onChange={(e) => update.mutate({ group_id: e.target.value || null })}
+                            className="max-w-[9rem] truncate rounded bg-transparent text-xs text-muted-foreground hover:text-foreground">
+                            <option value="">No group</option>
+                            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        </select>
                         {stock?.latest_cost != null ? (
                             <span title="Latest purchase, after its discounts">
                                 cost {rupees(stock.latest_cost)} · earns <span className="font-medium text-emerald-700 dark:text-emerald-300">{rupees(stock.margin ?? 0)}</span>
@@ -136,7 +179,9 @@ export default function CatalogPage() {
     const [kind, setKind] = React.useState<Kind>("remedy")
     const [showHidden, setShowHidden] = React.useState(false)
     const [adding, setAdding] = React.useState(false)
+    const [editingGroup, setEditingGroup] = React.useState<CatalogGroup | "new" | null>(null)
     const catalog = useCatalog(true)
+    const groups = useCatalogGroups().data ?? []
     const stock = useStock()
     const stockById = new Map((stock.data?.items ?? []).map((s) => [s.catalog_item_id, s]))
 
@@ -164,16 +209,44 @@ export default function CatalogPage() {
             {items.length === 0 ? (
                 <Empty>An empty shelf. Add the first item above.</Empty>
             ) : (
-                <ul className="divide-y divide-amber-900/5 glass-card dark:divide-white/[0.06]">
-                    {items.map((item) => <ItemRow key={item.id} item={item} stock={stockById.get(item.id)} />)}
-                </ul>
+                <div className="space-y-4">
+                    {(kind === "remedy" ? bySection(items, groups) : [{ group: null, items }]).map((section) => (
+                        <section key={section.group?.id ?? "none"}>
+                            {kind === "remedy" && (
+                                <div className="mb-1.5 flex items-center gap-2 px-1">
+                                    <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                                        {section.group?.name ?? "No group"} · {section.items.length}
+                                    </h2>
+                                    {section.group && (
+                                        <>
+                                            <span className="truncate text-xs text-muted-foreground">
+                                                {section.group.printed_name ? `prints as "${section.group.printed_name}"` : "prints each name"}
+                                            </span>
+                                            <Button size="icon" variant="ghost" className="ml-auto h-7 w-7" aria-label={`Edit ${section.group.name}`}
+                                                onClick={() => setEditingGroup(section.group)}><Pencil className="h-3.5 w-3.5" /></Button>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                            <ul className="divide-y divide-amber-900/5 glass-card dark:divide-white/[0.06]">
+                                {section.items.map((item) => <ItemRow key={item.id} item={item} stock={stockById.get(item.id)} groups={groups} />)}
+                            </ul>
+                        </section>
+                    ))}
+                </div>
+            )}
+            {kind === "remedy" && (
+                <button className="mt-3 mr-4 text-xs text-primary underline-offset-2 hover:underline" onClick={() => setEditingGroup("new")}>
+                    New group
+                </button>
             )}
             {hiddenCount > 0 && (
                 <button className="mt-3 text-xs text-muted-foreground underline" onClick={() => setShowHidden(!showHidden)}>
                     {showHidden ? "Hide" : "Show"} hidden items ({hiddenCount})
                 </button>
             )}
-            {adding && <AddItem kind={kind} open={adding} onOpenChange={setAdding} />}
+            {adding && <AddItem kind={kind} groups={groups} open={adding} onOpenChange={setAdding} />}
+            {editingGroup && <GroupDialog group={editingGroup === "new" ? null : editingGroup} onOpenChange={(o) => !o && setEditingGroup(null)} />}
         </>
     )
 }

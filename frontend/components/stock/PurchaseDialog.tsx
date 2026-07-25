@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, unwrap } from "@/lib/api/client"
 import { todayIso } from "@/lib/format"
-import { useAction, useCatalog } from "@/lib/queries"
+import { bySection } from "@/lib/catalog-groups"
+import { useAction, useCatalog, useCatalogGroups } from "@/lib/queries"
 
 type Line = { catalog_item_id: string; quantity: string; unit_cost: string }
 const emptyLine: Line = { catalog_item_id: "", quantity: "1", unit_cost: "" }
@@ -20,6 +21,7 @@ const emptyLine: Line = { catalog_item_id: "", quantity: "1", unit_cost: "" }
 export function PurchaseDialog({ vendors, onOpenChange }: { vendors: string[]; onOpenChange: (o: boolean) => void }) {
     const router = useRouter()
     const remedies = (useCatalog().data ?? []).filter((i) => i.kind === "remedy")
+    const sections = bySection(remedies, useCatalogGroups().data ?? [])
     const [vendor, setVendor] = React.useState("")
     const [purchasedOn, setPurchasedOn] = React.useState(todayIso())
     const [reference, setReference] = React.useState("")
@@ -59,8 +61,12 @@ export function PurchaseDialog({ vendors, onOpenChange }: { vendors: string[]; o
                     <div className="flex items-center gap-2">
                         <NativeSelect required aria-label="Remedy" value={line.catalog_item_id} onChange={(e) => setLine(index, { catalog_item_id: e.target.value })}>
                             <option value="">Choose a remedy</option>
-                            {remedies.map((item) => (
-                                <option key={item.id} value={item.id}>{item.name}{item.size_ml ? ` ${item.size_ml}ml` : ""}</option>
+                            {sections.map((section) => (
+                                <optgroup key={section.group?.id ?? "none"} label={section.group?.name ?? "No group"}>
+                                    {section.items.map((item) => (
+                                        <option key={item.id} value={item.id}>{item.name}{item.size_ml ? ` ${item.size_ml}ml` : ""}</option>
+                                    ))}
+                                </optgroup>
                             ))}
                         </NativeSelect>
                         {lines.length > 1 && (
