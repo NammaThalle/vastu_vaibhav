@@ -1,8 +1,20 @@
-from sqlalchemy import Boolean, CheckConstraint, Integer, String, UniqueConstraint, true
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, TimestampMixin
 from app.models.enums import ItemKind, db_enum
+
+
+class CatalogGroup(IdMixin, TimestampMixin, Base):
+    """A family of catalog items (Devta Balancers, Blockers), for sorting the catalog and the
+    pickers. With a printed name, client documents show the group's items as one line per size
+    and price ("Devta Balancer (5ml) x 21") instead of each name; the app keeps every item."""
+
+    __tablename__ = "catalog_groups"
+
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    printed_name: Mapped[str | None] = mapped_column(String(100))
+    position: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class CatalogItem(IdMixin, TimestampMixin, Base):
@@ -28,3 +40,4 @@ class CatalogItem(IdMixin, TimestampMixin, Base):
     size_ml: Mapped[int | None] = mapped_column(Integer)
     unit_price: Mapped[int] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    group_id: Mapped[str | None] = mapped_column(ForeignKey("catalog_groups.id", ondelete="RESTRICT"), index=True)

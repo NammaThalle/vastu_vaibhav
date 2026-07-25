@@ -77,6 +77,9 @@ class BillLine(LineFields, IdMixin, Base):
 
     bill_id: Mapped[str] = mapped_column(ForeignKey("bills.id", ondelete="RESTRICT"), index=True)
     charge_date: Mapped[date] = mapped_column(Date)
+    # How the line prints for the client ("Devta Balancer (5ml)"), kept from the day the bill was
+    # issued so a reprint never changes. None prints the description.
+    printed_as: Mapped[str | None] = mapped_column(String(300))
 
 
 class Quote(IdMixin, TimestampMixin, Base):
