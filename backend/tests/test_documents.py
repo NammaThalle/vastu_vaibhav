@@ -217,3 +217,27 @@ async def test_catalog_groups(api):
 
     renamed = (await api.patch(f"/api/v1/catalog/groups/{yantras['id']}", json={"name": "Pyramids", "printed_name": ""})).json()
     assert renamed["printed_name"] is None
+
+
+async def test_report_names_devtas_by_code_one_line_per_place(api):
+    pid = (await new_client(api))["properties"][0]["id"]
+    devtas = next(g for g in (await api.get("/api/v1/catalog/groups")).json() if g["name"] == "Devta Balancers")
+    shikhi = (await api.post("/api/v1/catalog", json={"kind": "remedy", "name": "SHIKHI Devta Balancer", "size_ml": 5,
+                                                       "unit_price": 1500, "group_id": devtas["id"], "code": " e1 "})).json()
+    assert shikhi["code"] == "E1"
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    await api.post(f"/api/v1/properties/{pid}/charges", json={"charge_date": "2026-11-20", "lines": [
+        {"catalog_item_id": shikhi["id"], "quantity": 1, "note": "Kitchen"},
+        {"catalog_item_id": shikhi["id"], "quantity": 1, "note": "Bedroom"},
+        {"catalog_item_id": toilet["id"], "quantity": 2, "note": "Both toilets"}]})
+    from app.api.api_v1.endpoints import documents
+    captured = {}
+    original = documents.render_pdf
+    documents.render_pdf = lambda template, **context: captured.update(context) or b"%PDF-"
+    try:
+        assert (await api.get(f"/api/v1/properties/{pid}/report.pdf")).status_code == 200
+    finally:
+        documents.render_pdf = original
+    assert [(r["name"], r["note"], r["quantity"]) for r in captured["remedies"]] == [
+        ("Devta Balancer E1 (5ml)", "Kitchen", 1), ("Devta Balancer E1 (5ml)", "Bedroom", 1),
+        ("Toilet Blocker (5ml)", "Both toilets", 2)]

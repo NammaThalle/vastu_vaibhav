@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from sqlalchemy import select
 
 from app.api.deps import DB, get_or_404
-from app.documents.printing import printed_lines, printed_names
+from app.documents.printing import printed_lines, printed_names, report_names
 from app.documents.render import business, render_pdf, upi_qr
 from app.models import Bill, BillLine, CatalogItem, Charge, Client, Payment, Property, Quote, QuoteLine, Visit
 from app.models.enums import ChargeKind, ItemKind, PaymentMethod, VisitStatus
@@ -247,11 +247,15 @@ async def report_pdf(property_id: str, db: DB) -> Response:
         select(Charge).join(CatalogItem, Charge.catalog_item_id == CatalogItem.id)
         .where(Charge.property_id == prop.id, Charge.voided_at.is_(None), CatalogItem.kind == ItemKind.REMEDY)
         .order_by(Charge.charge_date, Charge.created_at))
-    grouped: OrderedDict[tuple[str, str | None], int] = OrderedDict()
+    # One line per remedy and place, so each note stays with its remedy. Devtas go by their code.
+    names = await report_names(db)
+    grouped: OrderedDict[tuple[str, str | None], dict] = OrderedDict()
     for (charge,) in remedy_rows:
-        key = (charge.description, charge.note)
-        grouped[key] = grouped.get(key, 0) + charge.quantity
-    remedies = [{"name": name, "note": note, "quantity": qty} for (name, note), qty in grouped.items()]
+        key = (charge.catalog_item_id, charge.note)
+        if key not in grouped:
+            grouped[key] = {"name": names.get(charge.catalog_item_id, charge.description), "note": charge.note, "quantity": 0}
+        grouped[key]["quantity"] += charge.quantity
+    remedies = list(grouped.values())
     pdf = await run_in_threadpool(
         render_pdf, "report.html", client=client, prop=prop, visits=visits, remedies=remedies,
         today=today(), property_type=PROPERTY_TYPES.get(prop.property_type))

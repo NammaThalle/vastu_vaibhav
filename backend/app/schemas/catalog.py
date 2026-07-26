@@ -29,6 +29,7 @@ class CatalogItemCreate(BaseModel):
     size_ml: BottleSize | None = None
     unit_price: Rupees
     group_id: str | None = None
+    code: str | None = Field(default=None, max_length=10)
 
     @model_validator(mode="after")
     def size_matches_kind(self):
@@ -46,6 +47,7 @@ class CatalogItemUpdate(BaseModel):
     unit_price: Rupees | None = None
     is_active: bool | None = None
     group_id: str | None = None
+    code: str | None = Field(default=None, max_length=10, description="Empty clears it")
 
 
 class CatalogItemOut(ORMModel):
@@ -56,6 +58,7 @@ class CatalogItemOut(ORMModel):
     unit_price: int
     is_active: bool
     group_id: str | None
+    code: str | None
     in_use: bool = Field(False, description="On a charge, bill, quote or stock count, so it can be hidden but not deleted")
 
 

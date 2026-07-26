@@ -35,6 +35,15 @@ async def printed_names(db: AsyncSession) -> dict[str, str]:
     return {item_id: f"{printed} ({size}ml)" if size else printed for item_id, size, printed in rows}
 
 
+async def report_names(db: AsyncSession) -> dict[str, str]:
+    """Catalog item id to its name on the consultation report, for items with a code in a group
+    with a printed name: "Devta Balancer E1 (5ml)" instead of the Devta's own name."""
+    rows = await db.execute(select(CatalogItem.id, CatalogItem.size_ml, CatalogItem.code, CatalogGroup.printed_name)
+                            .join(CatalogGroup, CatalogItem.group_id == CatalogGroup.id)
+                            .where(CatalogGroup.printed_name.is_not(None), CatalogItem.code.is_not(None)))
+    return {item_id: f"{printed} {code}" + (f" ({size}ml)" if size else "") for item_id, size, code, printed in rows}
+
+
 def printed_lines(lines: Iterable, printed_as: Callable[[object], str | None], by_date: bool = False) -> list[PrintedLine]:
     out: list[PrintedLine] = []
     combined: dict[tuple, PrintedLine] = {}
