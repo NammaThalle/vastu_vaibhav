@@ -208,6 +208,18 @@
       },
       "CatalogItemCreate": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "group_id": {
             "anyOf": [
               {
@@ -260,6 +272,17 @@
       },
       "CatalogItemOut": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "group_id": {
             "anyOf": [
               {
@@ -316,6 +339,7 @@
           "unit_price",
           "is_active",
           "group_id",
+          "code",
           "in_use"
         ],
         "title": "CatalogItemOut",
@@ -323,6 +347,19 @@
       },
       "CatalogItemUpdate": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty clears it",
+            "title": "Code"
+          },
           "group_id": {
             "anyOf": [
               {

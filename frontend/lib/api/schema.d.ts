@@ -1011,6 +1011,8 @@ export interface components {
         };
         /** CatalogItemCreate */
         CatalogItemCreate: {
+            /** Code */
+            code?: string | null;
             /** Group Id */
             group_id?: string | null;
             kind: components["schemas"]["ItemKind"];
@@ -1026,6 +1028,8 @@ export interface components {
         };
         /** CatalogItemOut */
         CatalogItemOut: {
+            /** Code */
+            code: string | null;
             /** Group Id */
             group_id: string | null;
             /** Id */
@@ -1048,6 +1052,11 @@ export interface components {
         };
         /** CatalogItemUpdate */
         CatalogItemUpdate: {
+            /**
+             * Code
+             * @description Empty clears it
+             */
+            code?: string | null;
             /** Group Id */
             group_id?: string | null;
             /** Is Active */

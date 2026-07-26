@@ -113,8 +113,16 @@ function ItemRow({ item, stock, groups }: { item: CatalogItem; stock?: StockItem
     const [editing, setEditing] = React.useState(false)
     const [deleting, setDeleting] = React.useState(false)
     const [price, setPrice] = React.useState(String(item.unit_price))
+    const [editingCode, setEditingCode] = React.useState(false)
+    const [code, setCode] = React.useState(item.code ?? "")
+
+    async function saveCode(event: React.FormEvent) {
+        event.preventDefault()
+        await update.mutateAsync({ code: code.trim() })
+        setEditingCode(false)
+    }
     const update = useAction(
-        (body: { unit_price?: number; is_active?: boolean; group_id?: string | null }) =>
+        (body: { unit_price?: number; is_active?: boolean; group_id?: string | null; code?: string }) =>
             unwrap(api.PATCH("/api/v1/catalog/{item_id}", { params: { path: { item_id: item.id } }, body })),
     )
 
@@ -134,6 +142,16 @@ function ItemRow({ item, stock, groups }: { item: CatalogItem; stock?: StockItem
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <span>{item.size_ml ? `${item.size_ml}ml bottle` : "Per piece"}</span>
                         {stock && <StockBadge inStock={stock.in_stock} low={stock.low} counted={Boolean(stock.counted_on)} />}
+                        {/* Codes matter where a group prints under one name: the report then names the item by its code. */}
+                        {!(item.code || groups.find((g) => g.id === item.group_id)?.printed_name) ? null : editingCode ? (
+                            <form onSubmit={saveCode} className="flex items-center gap-1">
+                                <Input autoFocus maxLength={10} className="h-7 w-16 text-xs uppercase" placeholder="E1" value={code}
+                                    onChange={(e) => setCode(e.target.value)} onBlur={() => setEditingCode(false)} />
+                            </form>
+                        ) : (
+                            <button className="text-xs text-primary underline-offset-2 hover:underline" title="Zone code, used on the consultation report"
+                                onClick={() => setEditingCode(true)}>{item.code ? `code ${item.code}` : "add code"}</button>
+                        )}
                         <select aria-label={`Move ${item.name} to another group`} value=""
                             onChange={(e) => e.target.value && update.mutate({ group_id: e.target.value === "none" ? null : e.target.value })}
                             className="w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 text-xs text-primary underline-offset-2 hover:underline">
