@@ -41,3 +41,6 @@ class CatalogItem(IdMixin, TimestampMixin, Base):
     unit_price: Mapped[int] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     group_id: Mapped[str | None] = mapped_column(ForeignKey("catalog_groups.id", ondelete="RESTRICT"), index=True)
+    # Zone code of a Devta (E1, N8). The consultation report names a Devta by its group and code
+    # ("Devta Balancer E1") rather than by the Devta's name.
+    code: Mapped[str | None] = mapped_column(String(10))
