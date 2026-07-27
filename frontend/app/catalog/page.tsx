@@ -8,6 +8,7 @@ import { Empty, ErrorMessage, Field, Loading, NativeSelect, PageHeader } from "@
 import { StockBadge, StockPanel } from "@/components/stock/StockPanel"
 import { FormDialog } from "@/components/FormDialog"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { api, unwrap, type CatalogGroup, type CatalogItem, type StockItem } from "@/lib/api/client"
 import { bySection } from "@/lib/catalog-groups"
@@ -152,13 +153,17 @@ function ItemRow({ item, stock, groups }: { item: CatalogItem; stock?: StockItem
                             <button className="text-xs text-primary underline-offset-2 hover:underline" title="Zone code, used on the consultation report"
                                 onClick={() => setEditingCode(true)}>{item.code ? `code ${item.code}` : "add code"}</button>
                         )}
-                        <select aria-label={`Move ${item.name} to another group`} value=""
-                            onChange={(e) => e.target.value && update.mutate({ group_id: e.target.value === "none" ? null : e.target.value })}
-                            className="w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 text-xs text-primary underline-offset-2 hover:underline">
-                            <option value="">Move</option>
-                            {groups.filter((g) => g.id !== item.group_id).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                            {item.group_id && <option value="none">No group</option>}
-                        </select>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger className="text-xs text-primary underline-offset-2 hover:underline" aria-label={`Move ${item.name} to another group`}>
+                                Move
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                                {groups.filter((g) => g.id !== item.group_id).map((g) => (
+                                    <DropdownMenuItem key={g.id} onSelect={() => update.mutate({ group_id: g.id })}>{g.name}</DropdownMenuItem>
+                                ))}
+                                {item.group_id && <DropdownMenuItem onSelect={() => update.mutate({ group_id: null })}>No group</DropdownMenuItem>}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         {stock?.latest_cost != null ? (
                             <span title="Latest purchase, after its discounts">
                                 cost {rupees(stock.latest_cost)} · earns <span className="font-medium text-emerald-700 dark:text-emerald-300">{rupees(stock.margin ?? 0)}</span>
