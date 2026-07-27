@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ChevronDown, Pencil, Plus } from "lucide-react"
+import { ChevronDown, Pencil, Plus, Search, X } from "lucide-react"
 
 import { Empty, ErrorMessage, Field, Loading, NativeSelect, PageHeader } from "@/components/common"
 import { StockBadge, StockPanel } from "@/components/stock/StockPanel"
@@ -205,6 +205,7 @@ export default function CatalogPage() {
     const [adding, setAdding] = React.useState(false)
     const [editingGroup, setEditingGroup] = React.useState<CatalogGroup | "new" | null>(null)
     const [folded, setFolded] = React.useState<Set<string>>(new Set())
+    const [query, setQuery] = React.useState("")
     const fold = (key: string) => setFolded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next })
     const catalog = useCatalog(true)
     const groups = useCatalogGroups().data ?? []
@@ -213,7 +214,15 @@ export default function CatalogPage() {
 
     if (catalog.isPending) return <Loading />
     if (catalog.isError) return <ErrorMessage error={catalog.error} />
-    const items = catalog.data.filter((i) => i.kind === kind && (showHidden || i.is_active))
+    // Matches the name, the Devta code (E1) or the group name; while searching every group is open.
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const groupName = new Map(groups.map((g) => [g.id, g.name.toLowerCase()]))
+    const matches = (i: CatalogItem) => {
+        const text = `${i.name} ${i.code ?? ""} ${i.group_id ? groupName.get(i.group_id) ?? "" : ""}`.toLowerCase()
+        return terms.every((t) => text.includes(t))
+    }
+    const items = catalog.data.filter((i) => i.kind === kind && (showHidden || i.is_active) && matches(i))
+    const isFolded = (key: string) => terms.length === 0 && folded.has(key)
     const hiddenCount = catalog.data.filter((i) => i.kind === kind && !i.is_active).length
 
     return (
@@ -232,8 +241,18 @@ export default function CatalogPage() {
                     </button>
                 ))}
             </div>
+            <div className="relative mb-4">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input className="pl-9 pr-9" placeholder={kind === "remedy" ? "Search by name, code (E1) or group" : "Search services"}
+                    value={query} onChange={(e) => setQuery(e.target.value)} />
+                {query && (
+                    <button className="absolute right-3 top-3 text-muted-foreground" aria-label="Clear search" onClick={() => setQuery("")}>
+                        <X className="h-4 w-4" />
+                    </button>
+                )}
+            </div>
             {items.length === 0 ? (
-                <Empty>An empty shelf. Add the first item above.</Empty>
+                <Empty>{terms.length ? `Nothing matches "${query.trim()}".` : "An empty shelf. Add the first item above."}</Empty>
             ) : (
                 <div className="space-y-4">
                     {(kind === "remedy" ? bySection(items, groups) : [{ group: null, items }]).map((section) => (
@@ -241,8 +260,8 @@ export default function CatalogPage() {
                             {kind === "remedy" && (
                                 <div className="mb-1.5 flex items-center gap-2 px-1">
                                     <button className="flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground"
-                                        aria-expanded={!folded.has(section.group?.id ?? "none")} onClick={() => fold(section.group?.id ?? "none")}>
-                                        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", folded.has(section.group?.id ?? "none") && "-rotate-90")} />
+                                        aria-expanded={!isFolded(section.group?.id ?? "none")} onClick={() => fold(section.group?.id ?? "none")}>
+                                        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", isFolded(section.group?.id ?? "none") && "-rotate-90")} />
                                         {section.group?.name ?? "No group"} · {section.items.length}
                                     </button>
                                     {section.group && (
@@ -256,7 +275,7 @@ export default function CatalogPage() {
                                     )}
                                 </div>
                             )}
-                            {!folded.has(section.group?.id ?? "none") && (
+                            {!isFolded(section.group?.id ?? "none") && (
                                 <ul className="divide-y divide-amber-900/5 glass-card dark:divide-white/[0.06]">
                                     {section.items.map((item) => <ItemRow key={item.id} item={item} stock={stockById.get(item.id)} groups={groups} />)}
                                 </ul>
