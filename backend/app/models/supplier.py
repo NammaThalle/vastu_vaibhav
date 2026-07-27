@@ -25,26 +25,48 @@ class SupplierProduct(IdMixin, TimestampMixin, Base):
 
     external_ref is the supplier's own product number (the digits at the end of its shop
     link), or the name when an order was pasted without links. A product is either matched
-    to a catalog item or marked as not for business (bought for personal use); until one of
-    the two is set, it waits on the matching screen and does not count as stock.
+    to what it holds in catalog items (its parts: one remedy, or several for a set) or marked
+    as not for business (bought for personal use); until one of the two is set, it waits on
+    the matching screen and does not count as stock.
     """
 
     __tablename__ = "supplier_products"
-    __table_args__ = (
-        UniqueConstraint("supplier_id", "external_ref"),
-        CheckConstraint("NOT (not_for_business AND catalog_item_id IS NOT NULL)", name="one_choice"),
-    )
+    __table_args__ = (UniqueConstraint("supplier_id", "external_ref"),)
 
     supplier_id: Mapped[str] = mapped_column(ForeignKey("suppliers.id", ondelete="RESTRICT"), index=True)
     external_ref: Mapped[str] = mapped_column(String(200))
     name: Mapped[str] = mapped_column(String(300))
     size_ml: Mapped[int | None] = mapped_column(Integer)
-    catalog_item_id: Mapped[str | None] = mapped_column(ForeignKey("catalog_items.id", ondelete="RESTRICT"))
     not_for_business: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+    parts: Mapped[list["SupplierProductPart"]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", order_by="SupplierProductPart.position")
 
     @property
     def matched(self) -> bool:
-        return self.catalog_item_id is not None or self.not_for_business
+        return bool(self.parts) or self.not_for_business
+
+    @property
+    def pieces(self) -> int:
+        """Catalog pieces in one unit: 1 for a single remedy, 4 for a set of four."""
+        return sum(part.quantity for part in self.parts)
+
+
+class SupplierProductPart(IdMixin, Base):
+    """What one unit of a supplier product holds: one catalog item for a single remedy, or
+    each item of a set (the Golden Line set is four Devta balancers, one of each). Buying it
+    adds quantity x units of each part to stock, and its price is shared equally per piece."""
+
+    __tablename__ = "supplier_product_parts"
+    __table_args__ = (
+        UniqueConstraint("supplier_product_id", "catalog_item_id"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+    )
+
+    supplier_product_id: Mapped[str] = mapped_column(ForeignKey("supplier_products.id", ondelete="CASCADE"), index=True)
+    catalog_item_id: Mapped[str] = mapped_column(ForeignKey("catalog_items.id", ondelete="RESTRICT"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
 
 
 class SupplierOrder(IdMixin, TimestampMixin, Base):
@@ -80,13 +102,14 @@ class SupplierOrder(IdMixin, TimestampMixin, Base):
 
 class SupplierOrderLine(IdMixin, Base):
     """A line of a supplier order. Product lines point at the supplier product; the catalog
-    item comes from that product's match, so matching a product once fixes every order."""
+    item comes from that product's match, so matching a product once fixes every order.
+    Other lines (discount, charge, payment) are money only, kept as one line with its amount."""
 
     __tablename__ = "supplier_order_lines"
     __table_args__ = (
         CheckConstraint(
             "(kind = 'product' AND supplier_product_id IS NOT NULL AND quantity >= 0 AND unit_cost >= 0)"
-            " OR (kind = 'extra' AND supplier_product_id IS NULL)",
+            " OR (kind != 'product' AND supplier_product_id IS NULL)",
             name="product_or_extra",
         ),
     )
@@ -145,3 +168,6 @@ class SyncRun(IdMixin, Base):
     message: Mapped[str | None] = mapped_column(Text)
     orders_added: Mapped[int] = mapped_column(Integer, default=0)
     orders_updated: Mapped[int] = mapped_column(Integer, default=0)
+    # Progress while running: how many order pages this run will read, and how many it has.
+    orders_to_read: Mapped[int | None] = mapped_column(Integer)
+    orders_read: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

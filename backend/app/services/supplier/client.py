@@ -15,6 +15,14 @@ USER_AGENT = "Mozilla/5.0 (compatible; order-sync/1.0)"
 # httpx logs every request URL at INFO; order links carry access tokens, so keep them out of logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 MAX_LIST_PAGES = 20
+PHONE_SIGN_IN = "/website/action/msvi-login"
+WRONG_LOGIN = "The supplier did not accept the login. Check SUPPLIER_LOGIN and SUPPLIER_PASSWORD."
+
+
+def is_phone(login: str) -> bool:
+    """Same rule as the supplier's sign-in page: no @, only digits and phone punctuation, 10+ digits."""
+    login = login.strip()
+    return "@" not in login and re.fullmatch(r"[\d\s+()-]+", login) is not None and len(re.sub(r"\D", "", login)) >= 10
 
 
 class SignInError(RuntimeError):
@@ -46,12 +54,44 @@ class PortalClient:
         token = BeautifulSoup(page.text, "html.parser").find("input", attrs={"name": "csrf_token"})
         if token is None:
             raise SignInError("The supplier's sign-in page has no form token; its layout may have changed")
+        csrf = token.get("value", "")
+        if is_phone(self._login):
+            await self._sign_in_with_phone(csrf)
+        else:
+            await self._sign_in_with_email(csrf)
+        # Either way, the order list must now open instead of the sign-in page.
+        orders = await self._http.get("/my/orders")
+        if orders.url.path.startswith("/web/login"):
+            raise SignInError(WRONG_LOGIN)
+
+    async def _sign_in_with_email(self, csrf: str) -> None:
+        """Odoo's own sign-in form, with the fields a browser sends."""
         response = await self._http.post("/web/login", data={
-            "login": self._login, "password": self._password, "csrf_token": token.get("value", ""),
-            "redirect": "/my/orders",
+            "login": self._login, "password": self._password, "csrf_token": csrf,
+            "type": "password", "redirect": "/my/orders",
         })
         if response.url.path.startswith("/web/login") or 'name="password"' in response.text:
-            raise SignInError("The supplier did not accept the login. Check SUPPLIER_LOGIN and SUPPLIER_PASSWORD.")
+            raise SignInError(WRONG_LOGIN)
+
+    async def _sign_in_with_phone(self, csrf: str) -> None:
+        """The supplier's site signs in phone numbers through its own address, which answers in JSON:
+        {"ok": true}, {"ok": true, "mfa": true} when a one-time code is needed, or {"e": "multi"}
+        when several accounts share the number."""
+        response = await self._http.post(PHONE_SIGN_IN, data={
+            "login": self._login.strip(), "password": self._password, "csrf_token": csrf,
+        })
+        try:
+            response.raise_for_status()
+            answer = response.json()
+        except (httpx.HTTPStatusError, ValueError):
+            raise SignInError("The supplier's phone sign-in did not answer as expected; its site may have changed. "
+                              "Try the account's email as SUPPLIER_LOGIN.") from None
+        if not answer.get("ok"):
+            if answer.get("e") == "multi":
+                raise SignInError("More than one supplier account uses this phone number. Use the email as SUPPLIER_LOGIN.")
+            raise SignInError(WRONG_LOGIN)
+        if answer.get("mfa"):
+            raise SignInError("The supplier account asks for a one-time code, which the sync cannot enter. Paste orders instead.")
 
     async def order_list_pages(self) -> list[str]:
         """The order list, following its numbered pages (/my/orders/page/2 and so on)."""

@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from alembic import command
 from alembic.config import Config
 
@@ -84,3 +85,13 @@ async def api(anon_client):
     with sync_session(anon_client.db_url) as session:
         seed_catalog(session)
     return anon_client
+
+
+@pytest.fixture
+async def db(api):
+    """An async session on the same database as the api client, for calling services directly."""
+    engine = create_async_engine(api.db_url.replace("sqlite://", "sqlite+aiosqlite://"))
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as session:
+        yield session
+    await engine.dispose()

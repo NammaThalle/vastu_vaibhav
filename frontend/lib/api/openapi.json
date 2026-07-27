@@ -143,8 +143,94 @@
         "title": "Body_login_access_token_api_v1_login_access_token_post",
         "type": "object"
       },
+      "CatalogGroupIn": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "printed_name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prints its items as one line under this name; empty prints each item's own name",
+            "title": "Printed Name"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CatalogGroupIn",
+        "type": "object"
+      },
+      "CatalogGroupOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "printed_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Name"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "printed_name",
+          "position"
+        ],
+        "title": "CatalogGroupOut",
+        "type": "object"
+      },
       "CatalogItemCreate": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "kind": {
             "$ref": "#/components/schemas/ItemKind"
           },
@@ -186,9 +272,37 @@
       },
       "CatalogItemOut": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "in_use": {
+            "default": false,
+            "description": "On a charge, bill, quote or stock count, so it can be hidden but not deleted",
+            "title": "In Use",
+            "type": "boolean"
           },
           "is_active": {
             "title": "Is Active",
@@ -223,13 +337,40 @@
           "name",
           "size_ml",
           "unit_price",
-          "is_active"
+          "is_active",
+          "group_id",
+          "code",
+          "in_use"
         ],
         "title": "CatalogItemOut",
         "type": "object"
       },
       "CatalogItemUpdate": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty clears it",
+            "title": "Code"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -970,6 +1111,30 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Health": {
+        "properties": {
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
       "HomeSummary": {
         "properties": {
           "collected_this_month": {
@@ -1029,6 +1194,56 @@
         "title": "HomeSummary",
         "type": "object"
       },
+      "HomeUse": {
+        "description": "Pieces taken for use at home: out of stock, not a sale, valued at cost.",
+        "properties": {
+          "adjusted_on": {
+            "format": "date",
+            "title": "Adjusted On",
+            "type": "string"
+          },
+          "adjustment_id": {
+            "title": "Adjustment Id",
+            "type": "string"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cost on that date times quantity; None before any recorded purchase",
+            "title": "Cost"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adjustment_id",
+          "adjusted_on",
+          "quantity",
+          "note",
+          "cost"
+        ],
+        "title": "HomeUse",
+        "type": "object"
+      },
       "ItemKind": {
         "enum": [
           "remedy",
@@ -1036,6 +1251,128 @@
         ],
         "title": "ItemKind",
         "type": "string"
+      },
+      "ItemUsage": {
+        "properties": {
+          "home_uses": {
+            "description": "Taken for use at home, newest first",
+            "items": {
+              "$ref": "#/components/schemas/HomeUse"
+            },
+            "title": "Home Uses",
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/CatalogItemOut"
+          },
+          "property_count": {
+            "description": "Properties with at least one charge that is not voided",
+            "title": "Property Count",
+            "type": "integer"
+          },
+          "total_quantity": {
+            "description": "Units on charges that are not voided",
+            "title": "Total Quantity",
+            "type": "integer"
+          },
+          "uses": {
+            "description": "Newest first, voided charges included",
+            "items": {
+              "$ref": "#/components/schemas/ItemUse"
+            },
+            "title": "Uses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "total_quantity",
+          "property_count",
+          "uses",
+          "home_uses"
+        ],
+        "title": "ItemUsage",
+        "type": "object"
+      },
+      "ItemUse": {
+        "description": "One charge for a catalog item, with where it went.",
+        "properties": {
+          "charge_date": {
+            "format": "date",
+            "title": "Charge Date",
+            "type": "string"
+          },
+          "charge_id": {
+            "title": "Charge Id",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "earned": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Price on this line minus the cost on its date, times quantity; None when voided or bought before any recorded purchase",
+            "title": "Earned"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "property_id": {
+            "title": "Property Id",
+            "type": "string"
+          },
+          "property_label": {
+            "title": "Property Label",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "integer"
+          },
+          "voided": {
+            "title": "Voided",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "charge_id",
+          "charge_date",
+          "client_id",
+          "client_name",
+          "property_id",
+          "property_label",
+          "quantity",
+          "unit_price",
+          "note",
+          "voided",
+          "earned"
+        ],
+        "title": "ItemUse",
+        "type": "object"
       },
       "LowStockItem": {
         "properties": {
@@ -1110,25 +1447,49 @@
         "type": "object"
       },
       "OrderLineKind": {
+        "description": "What a line of a supplier order is. Only products are stock; the rest is money on the\norder, and its kind says whether it changes what the products cost.",
         "enum": [
           "product",
-          "extra"
+          "discount",
+          "charge",
+          "payment"
         ],
         "title": "OrderLineKind",
         "type": "string"
       },
       "OrderLineUpdate": {
         "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discount",
+                  "charge",
+                  "payment"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Other lines: whether the amount lowers cost, raises it, or is only how the order was paid",
+            "title": "Kind"
+          },
           "quantity": {
-            "description": "Bottles actually kept, e.g. after a return",
-            "minimum": 0.0,
-            "title": "Quantity",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Product lines: bottles actually kept, e.g. after a return",
+            "title": "Quantity"
           }
         },
-        "required": [
-          "quantity"
-        ],
         "title": "OrderLineUpdate",
         "type": "object"
       },
@@ -1332,19 +1693,8 @@
         "type": "object"
       },
       "ProductMatch": {
-        "description": "Exactly one of: an existing catalog item, a new catalog item, or not for business.",
+        "description": "Exactly one of: what it holds in catalog items (one remedy, or each remedy of a set),\na new catalog item, or not for business.",
         "properties": {
-          "catalog_item_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Catalog Item Id"
-          },
           "new_item": {
             "anyOf": [
               {
@@ -1359,9 +1709,83 @@
             "default": false,
             "title": "Not For Business",
             "type": "boolean"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ProductPart-Input"
+            },
+            "maxItems": 20,
+            "title": "Parts",
+            "type": "array"
           }
         },
         "title": "ProductMatch",
+        "type": "object"
+      },
+      "ProductPart-Input": {
+        "description": "One catalog item in a supplier product, and how many of it one unit holds.",
+        "properties": {
+          "catalog_item_id": {
+            "title": "Catalog Item Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_item_id"
+        ],
+        "title": "ProductPart",
+        "type": "object"
+      },
+      "ProductPart-Output": {
+        "description": "One catalog item in a supplier product, and how many of it one unit holds.",
+        "properties": {
+          "catalog_item_id": {
+            "title": "Catalog Item Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_item_id",
+          "quantity",
+          "name"
+        ],
+        "title": "ProductPart",
         "type": "object"
       },
       "PropertyCreate": {
@@ -1887,19 +2311,146 @@
         "title": "PropertyWithSummary",
         "type": "object"
       },
+      "PurchaseCreate": {
+        "description": "A purchase from a vendor outside the supplier sync, typed in by hand. Saved as a received order.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseLine"
+            },
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "purchased_on": {
+            "format": "date",
+            "title": "Purchased On",
+            "type": "string"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The vendor's bill number, if there is one",
+            "title": "Reference"
+          },
+          "vendor": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Vendor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "purchased_on",
+          "lines"
+        ],
+        "title": "PurchaseCreate",
+        "type": "object"
+      },
+      "PurchaseLine": {
+        "properties": {
+          "catalog_item_id": {
+            "title": "Catalog Item Id",
+            "type": "string"
+          },
+          "quantity": {
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_cost": {
+            "description": "Whole rupees",
+            "minimum": 0.0,
+            "title": "Unit Cost",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_item_id",
+          "quantity",
+          "unit_cost"
+        ],
+        "title": "PurchaseLine",
+        "type": "object"
+      },
       "QuoteAccept": {
         "properties": {
           "charge_date": {
-            "description": "Date the accepted lines are added to the bill",
+            "description": "Day of the visit: the date of the charges",
             "format": "date",
             "title": "Charge Date",
             "type": "string"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QuoteBillLine"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items installed on this visit; leave out to bill everything still to bill",
+            "title": "Lines"
           }
         },
         "required": [
           "charge_date"
         ],
         "title": "QuoteAccept",
+        "type": "object"
+      },
+      "QuoteApprove": {
+        "properties": {
+          "approved_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Day the client said yes; null takes the approval back",
+            "title": "Approved On"
+          }
+        },
+        "required": [
+          "approved_on"
+        ],
+        "title": "QuoteApprove",
+        "type": "object"
+      },
+      "QuoteBillLine": {
+        "properties": {
+          "quantity": {
+            "exclusiveMinimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "quote_line_id": {
+            "title": "Quote Line Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_line_id",
+          "quantity"
+        ],
+        "title": "QuoteBillLine",
         "type": "object"
       },
       "QuoteCreate": {
@@ -1942,12 +2493,36 @@
             "title": "Amount",
             "type": "integer"
           },
+          "billed_quantity": {
+            "title": "Billed Quantity",
+            "type": "integer"
+          },
+          "catalog_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Item Id"
+          },
           "description": {
             "title": "Description",
             "type": "string"
           },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
           "kind": {
             "$ref": "#/components/schemas/ChargeKind"
+          },
+          "left_to_bill": {
+            "description": "Pieces still to install for an item; rupees still to give for a discount",
+            "title": "Left To Bill",
+            "type": "integer"
           },
           "note": {
             "anyOf": [
@@ -1970,12 +2545,16 @@
           }
         },
         "required": [
+          "id",
+          "catalog_item_id",
           "kind",
           "description",
           "note",
           "quantity",
           "unit_price",
-          "amount"
+          "amount",
+          "billed_quantity",
+          "left_to_bill"
         ],
         "title": "QuoteLineOut",
         "type": "object"
@@ -1993,6 +2572,18 @@
               }
             ],
             "title": "Accepted At"
+          },
+          "approved_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved On"
           },
           "id": {
             "title": "Id",
@@ -2068,6 +2659,7 @@
           "notes",
           "total",
           "status",
+          "approved_on",
           "accepted_at",
           "voided_at",
           "void_reason",
@@ -2079,6 +2671,8 @@
       "QuoteStatus": {
         "enum": [
           "open",
+          "approved",
+          "part_billed",
           "accepted",
           "declined"
         ],
@@ -2109,7 +2703,8 @@
           "kind": {
             "enum": [
               "add",
-              "remove"
+              "remove",
+              "home"
             ],
             "title": "Kind",
             "type": "string"
@@ -2166,17 +2761,6 @@
       },
       "StockItem": {
         "properties": {
-          "avg_cost": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avg Cost"
-          },
           "billed": {
             "title": "Billed",
             "type": "integer"
@@ -2205,6 +2789,18 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "latest_cost": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unit cost in the latest purchase, after its discounts and charges",
+            "title": "Latest Cost"
+          },
           "low": {
             "title": "Low",
             "type": "boolean"
@@ -2218,11 +2814,17 @@
                 "type": "null"
               }
             ],
+            "description": "List price minus latest cost",
             "title": "Margin"
           },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "on_the_way": {
+            "description": "Pieces in orders placed but not received yet",
+            "title": "On The Way",
+            "type": "integer"
           },
           "received": {
             "title": "Received",
@@ -2253,8 +2855,9 @@
           "in_stock",
           "counted_on",
           "received",
+          "on_the_way",
           "billed",
-          "avg_cost",
+          "latest_cost",
           "margin",
           "low"
         ],
@@ -2284,10 +2887,19 @@
           },
           "sync": {
             "$ref": "#/components/schemas/SyncStatus"
+          },
+          "to_order": {
+            "description": "Remedies needed for approved quotes, most to order first",
+            "items": {
+              "$ref": "#/components/schemas/ToOrder"
+            },
+            "title": "To Order",
+            "type": "array"
           }
         },
         "required": [
           "items",
+          "to_order",
           "low_stock_at",
           "products_to_match",
           "orders_to_review",
@@ -2387,6 +2999,7 @@
       "SupplierOrderDetail": {
         "properties": {
           "business_cost": {
+            "description": "Matched products, after the order's discounts and charges",
             "title": "Business Cost",
             "type": "integer"
           },
@@ -2461,6 +3074,10 @@
           "status": {
             "$ref": "#/components/schemas/SupplierOrderStatus"
           },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -2476,6 +3093,7 @@
           "order_date",
           "status",
           "received_on",
+          "supplier_name",
           "total",
           "business_cost",
           "source",
@@ -2549,6 +3167,7 @@
       "SupplierOrderSummary": {
         "properties": {
           "business_cost": {
+            "description": "Matched products, after the order's discounts and charges",
             "title": "Business Cost",
             "type": "integer"
           },
@@ -2598,6 +3217,10 @@
           "status": {
             "$ref": "#/components/schemas/SupplierOrderStatus"
           },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
           "total": {
             "title": "Total",
             "type": "integer"
@@ -2613,6 +3236,7 @@
           "order_date",
           "status",
           "received_on",
+          "supplier_name",
           "total",
           "business_cost",
           "source",
@@ -2676,28 +3300,6 @@
       },
       "SupplierProductOut": {
         "properties": {
-          "catalog_item_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Catalog Item Id"
-          },
-          "catalog_item_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Catalog Item Name"
-          },
           "external_ref": {
             "title": "External Ref",
             "type": "string"
@@ -2728,6 +3330,13 @@
           "not_for_business": {
             "title": "Not For Business",
             "type": "boolean"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ProductPart-Output"
+            },
+            "title": "Parts",
+            "type": "array"
           },
           "size_ml": {
             "anyOf": [
@@ -2762,8 +3371,7 @@
           "external_ref",
           "name",
           "size_ml",
-          "catalog_item_id",
-          "catalog_item_name",
+          "parts",
           "not_for_business",
           "matched",
           "suggested_catalog_item_id",
@@ -2814,6 +3422,23 @@
             ],
             "title": "Last Run At"
           },
+          "orders_read": {
+            "description": "While running: order pages read so far",
+            "title": "Orders Read",
+            "type": "integer"
+          },
+          "orders_to_read": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While running: order pages this run will read, once the order list is in",
+            "title": "Orders To Read"
+          },
           "running": {
             "title": "Running",
             "type": "boolean"
@@ -2824,9 +3449,63 @@
           "running",
           "last_run_at",
           "last_ok",
-          "last_message"
+          "last_message",
+          "orders_to_read",
+          "orders_read"
         ],
         "title": "SyncStatus",
+        "type": "object"
+      },
+      "ToOrder": {
+        "description": "A remedy promised on approved quotes, against what is on the shelf and on the way.",
+        "properties": {
+          "catalog_item_id": {
+            "title": "Catalog Item Id",
+            "type": "string"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needed": {
+            "title": "Needed",
+            "type": "integer"
+          },
+          "on_the_way": {
+            "title": "On The Way",
+            "type": "integer"
+          },
+          "size_ml": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Ml"
+          },
+          "to_order": {
+            "description": "needed minus what is in stock and on the way; 0 when covered",
+            "title": "To Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_item_id",
+          "name",
+          "size_ml",
+          "needed",
+          "in_stock",
+          "on_the_way",
+          "to_order"
+        ],
+        "title": "ToOrder",
         "type": "object"
       },
       "Token": {
@@ -3201,9 +3880,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Health Check Api Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             },
@@ -3215,6 +3892,7 @@
     },
     "/api/v1/bills/{bill_id}/pdf": {
       "get": {
+        "description": "detail=true prints every line as recorded (for the installer); otherwise grouped items\nprint as one line under the name they had when the bill was issued.",
         "operationId": "bill_pdf_api_v1_bills__bill_id__pdf_get",
         "parameters": [
           {
@@ -3224,6 +3902,16 @@
             "schema": {
               "title": "Bill Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detail",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Detail",
+              "type": "boolean"
             }
           }
         ],
@@ -3409,7 +4097,216 @@
         ]
       }
     },
+    "/api/v1/catalog/groups": {
+      "get": {
+        "operationId": "list_groups_api_v1_catalog_groups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogGroupOut"
+                  },
+                  "title": "Response List Groups Api V1 Catalog Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "List Groups",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "add_group_api_v1_catalog_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogGroupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogGroupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Add Group",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/groups/{group_id}": {
+      "delete": {
+        "operationId": "delete_group_api_v1_catalog_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Delete Group",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "patch": {
+        "description": "Renaming the printed name changes quotes printed from now on; issued bills keep theirs.",
+        "operationId": "update_group_api_v1_catalog_groups__group_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogGroupIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogGroupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Update Group",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/catalog/{item_id}": {
+      "delete": {
+        "description": "Delete an item that was never used. Supplier products holding it, alone or in a set,\ngo back to the list of products to match. Items used on a charge, bill, quote or stock count can only be hidden.",
+        "operationId": "delete_catalog_item_api_v1_catalog__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Delete Catalog Item",
+        "tags": [
+          "catalog"
+        ]
+      },
       "patch": {
         "description": "Price changes apply to new charges only; past bills keep the price they were sold at.",
         "operationId": "update_catalog_item_api_v1_catalog__item_id__patch",
@@ -3462,6 +4359,54 @@
           }
         ],
         "summary": "Update Catalog Item",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/{item_id}/usage": {
+      "get": {
+        "description": "Every client and property this item was charged to, with the note on each line and what\nit earned: its price minus the item's cost on the day of the charge.",
+        "operationId": "item_usage_api_v1_catalog__item_id__usage_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemUsage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Item Usage",
         "tags": [
           "catalog"
         ]
@@ -4614,7 +5559,7 @@
     },
     "/api/v1/quotes/{quote_id}/accept": {
       "post": {
-        "description": "Add every line of the quote to the property's bill as charges.",
+        "description": "Add what was installed on one visit to the bill. Without lines, everything still to bill.\nDiscounts on the quote are shared in proportion to the value billed on each visit; the visit\nthat completes the quote takes the rest, so the total always comes out as quoted.",
         "operationId": "accept_quote_api_v1_quotes__quote_id__accept_post",
         "parameters": [
           {
@@ -4670,8 +5615,67 @@
         ]
       }
     },
+    "/api/v1/quotes/{quote_id}/approve": {
+      "post": {
+        "description": "The client said yes: its remedies count as needed until they are on the bill.\nNothing is due yet; an advance is recorded as a payment.",
+        "operationId": "approve_quote_api_v1_quotes__quote_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "title": "Quote Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Approve Quote",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/v1/quotes/{quote_id}/pdf": {
       "get": {
+        "description": "detail=true prints every line as recorded; otherwise grouped items print as one line.",
         "operationId": "quote_pdf_api_v1_quotes__quote_id__pdf_get",
         "parameters": [
           {
@@ -4681,6 +5685,16 @@
             "schema": {
               "title": "Quote Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detail",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Detail",
+              "type": "boolean"
             }
           }
         ],
@@ -4891,6 +5905,47 @@
         ]
       }
     },
+    "/api/v1/stock/adjustments/{adjustment_id}": {
+      "delete": {
+        "description": "Take back a stock change entered by mistake.",
+        "operationId": "delete_adjustment_api_v1_stock_adjustments__adjustment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "adjustment_id",
+            "required": true,
+            "schema": {
+              "title": "Adjustment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Delete Adjustment",
+        "tags": [
+          "stock"
+        ]
+      }
+    },
     "/api/v1/stock/counts": {
       "post": {
         "description": "Set the stock of each listed remedy to what is on the shelf on that day.",
@@ -4942,6 +5997,7 @@
     },
     "/api/v1/supplier/order-lines/{line_id}": {
       "patch": {
+        "description": "Correct a product line's quantity, or say what a money line is (discount, charge or payment).",
         "operationId": "update_line_api_v1_supplier_order_lines__line_id__patch",
         "parameters": [
           {
@@ -5281,6 +6337,53 @@
           }
         ],
         "summary": "Match Product",
+        "tags": [
+          "stock"
+        ]
+      }
+    },
+    "/api/v1/supplier/purchases": {
+      "post": {
+        "description": "A purchase from another vendor (a Surya Pratima, say): adds stock and gives the item a dated cost.",
+        "operationId": "record_purchase_api_v1_supplier_purchases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierOrderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Record Purchase",
         "tags": [
           "stock"
         ]

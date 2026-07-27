@@ -5,7 +5,6 @@ from pathlib import Path
 import httpx
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models import SupplierOrder, SyncRun
 from app.services.supplier.client import PortalClient
@@ -22,6 +21,8 @@ class FakePortal:
     def __init__(self):
         self.order_1234 = "order_on_the_way.html"
         self.requests: list[str] = []
+        self.signed_in = False
+        self.mfa = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -30,9 +31,23 @@ class FakePortal:
             return httpx.Response(200, text=page("login.html"))
         if path == "/web/login":
             form = dict(httpx.QueryParams(request.content.decode()))
-            if form.get("login") == "buyer@example.com" and form.get("password") == "right" and form.get("csrf_token") == "fake-csrf":
+            if (form.get("login") == "buyer@example.com" and form.get("password") == "right"
+                    and form.get("csrf_token") == "fake-csrf" and form.get("type") == "password"):
+                self.signed_in = True
                 return httpx.Response(303, headers={"location": "/my/orders"})
             return httpx.Response(200, text=page("login.html"))
+        if path == "/website/action/msvi-login":
+            form = dict(httpx.QueryParams(request.content.decode()))
+            if form.get("csrf_token") != "fake-csrf":
+                return httpx.Response(400, text="Session expired")
+            if form.get("login") == "9876500000":
+                return httpx.Response(200, json={"ok": False, "e": "multi"})
+            if form.get("login") == "9876543210" and form.get("password") == "right":
+                self.signed_in = True
+                return httpx.Response(200, json={"ok": True, "mfa": self.mfa})
+            return httpx.Response(200, json={"ok": False})
+        if not self.signed_in:
+            return httpx.Response(303, headers={"location": "/web/login?redirect=" + path})
         pages = {"/my/orders": "order_list_page1.html", "/my/orders/page/2": "order_list_page2.html",
                  "/my/orders/1300": "order_with_return.html", "/my/orders/1234": self.order_1234,
                  "/my/orders/1100": "order_does_not_add_up.html"}
@@ -41,17 +56,8 @@ class FakePortal:
         return httpx.Response(404, text="not found")
 
 
-@pytest.fixture
-async def db(api):
-    engine = create_async_engine(api.db_url.replace("sqlite://", "sqlite+aiosqlite://"))
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
-    async with sessions() as session:
-        yield session
-    await engine.dispose()
-
-
-def client(portal: FakePortal, password: str = "right") -> PortalClient:
-    return PortalClient("https://shop.example.com", "buyer@example.com", password,
+def client(portal: FakePortal, password: str = "right", login: str = "buyer@example.com") -> PortalClient:
+    return PortalClient("https://shop.example.com", login, password,
                         transport=httpx.MockTransport(portal), pause=0)
 
 
@@ -60,6 +66,9 @@ async def test_sync_reads_new_orders_and_follows_them_to_received(db):
     run = await run_sync(db, await start_run(db), client(portal))
     assert (run.orders_added, run.orders_updated, run.ok) == (2, 0, False)
     assert "S01310" in run.message  # the page that does not add up is reported, not saved
+    assert (run.orders_to_read, run.orders_read) == (3, 3)
+    from app.services.supplier.sync import problem_folder
+    assert (problem_folder() / "order-1100.html").exists()  # kept so the reader can be fixed against it
 
     orders = {o.reference: o for o in await db.scalars(select(SupplierOrder))}
     assert set(orders) == {"S01234", "S01300"}
@@ -92,6 +101,26 @@ async def test_wrong_password_is_reported_and_nothing_else_is_fetched(db):
     assert run.ok is False and "did not accept the login" in run.message
     assert portal.requests == ["GET /web/login", "POST /web/login"]
     assert "wrong" not in run.message
+
+
+async def test_sync_signs_in_with_a_phone_number(db):
+    portal = FakePortal()
+    run = await run_sync(db, await start_run(db), client(portal, login=" 9876543210 "))
+    assert run.orders_added == 2, run.message
+    assert portal.requests[:3] == ["GET /web/login", "POST /website/action/msvi-login", "GET /my/orders"]
+
+
+@pytest.mark.parametrize("login, password, mfa, message", [
+    ("9876543210", "wrong", False, "did not accept the login"),
+    ("9876500000", "right", False, "More than one supplier account"),
+    ("9876543210", "right", True, "one-time code"),
+])
+async def test_phone_sign_in_problems_are_reported(db, login, password, mfa, message):
+    portal = FakePortal()
+    portal.mfa = mfa
+    run = await run_sync(db, await start_run(db), client(portal, password=password, login=login))
+    assert run.ok is False and message in run.message
+    assert not any(r.startswith("GET /my/orders/") for r in portal.requests)
 
 
 async def test_only_one_sync_at_a_time(db):

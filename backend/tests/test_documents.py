@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.documents.printing import printed_lines
 from app.documents.render import Business, indian_number, render_html, upi_link
 from app.documents.words import rupees_in_words
 from tests.test_api_flow import catalog_item, new_client
@@ -86,6 +87,43 @@ async def test_quote_accept_adds_charges(api):
     assert again.status_code == 400
 
 
+async def test_quote_installed_over_two_visits(api):
+    pid = (await new_client(api))["properties"][0]["id"]
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    door = await catalog_item(api, "Door Blocker", 5)
+    quote = (await api.post(f"/api/v1/properties/{pid}/quotes", json={"issued_on": "2026-11-20", "lines": [
+        {"catalog_item_id": toilet["id"], "quantity": 4}, {"catalog_item_id": door["id"], "quantity": 2},
+        {"kind": "discount", "description": "BNI Member Discount", "unit_price": 900}]})).json()
+    assert quote["total"] == 8100
+    toilet_line, door_line, _ = quote["lines"]
+
+    # First visit: 2 toilet blockers. 3,000 of 9,000 is a third, so a third of the discount.
+    first = (await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-25", "lines": [
+        {"quote_line_id": toilet_line["id"], "quantity": 2}]})).json()
+    assert first["status"] == "part_billed"
+    assert [l["left_to_bill"] for l in first["lines"]] == [2, 2, 600]
+    assert (await api.get(f"/api/v1/properties/{pid}")).json()["summary"]["billed"] == 3000 - 300
+
+    too_many = await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-30", "lines": [
+        {"quote_line_id": toilet_line["id"], "quantity": 3}]})
+    assert too_many.status_code == 400 and "Only 2" in too_many.json()["detail"]
+
+    # Last visit: the rest. The bill comes to the quoted total exactly.
+    last = (await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-30"})).json()
+    assert last["status"] == "accepted" and all(l["left_to_bill"] == 0 for l in last["lines"])
+    detail = (await api.get(f"/api/v1/properties/{pid}")).json()
+    assert detail["summary"]["billed"] == 8100
+    assert sorted((c["charge_date"], c["kind"], c["quantity"], c["unit_price"]) for c in detail["charges"]) == [
+        ("2026-11-25", "charge", 2, 1500), ("2026-11-25", "discount", 1, 300),
+        ("2026-11-30", "charge", 2, 1500), ("2026-11-30", "charge", 2, 1500), ("2026-11-30", "discount", 1, 600)]
+
+    # Voiding a charge puts that piece back on the quote, still to bill.
+    toilet_charge = next(c for c in detail["charges"] if c["charge_date"] == "2026-11-25" and c["kind"] == "charge")
+    await api.post(f"/api/v1/charges/{toilet_charge['id']}/void", json={"reason": "Not installed after all"})
+    reopened = (await api.get(f"/api/v1/properties/{pid}")).json()["quotes"][0]
+    assert reopened["status"] == "part_billed" and reopened["lines"][0]["left_to_bill"] == 2
+
+
 async def test_quote_decline(api):
     pid = (await new_client(api))["properties"][0]["id"]
     quote = (await api.post(f"/api/v1/properties/{pid}/quotes", json={
@@ -140,6 +178,66 @@ def test_bill_html_shows_where_each_remedy_goes():
     bill = SimpleNamespace(bill_no="B/2026-27/0001", total=5000, paid=0, balance=5000, voided_at=None,
                            issued_on=date(2026, 11, 22), lines=[line])
     person = SimpleNamespace(name="Asha Naik", label="Flat 4", address=None, phone=None)
-    html = render_html("bill.html", bill=bill, client=person, prop=person, payments=[], methods={}, due=5000,
-                       upi_qr=None)
+    html = render_html("bill.html", bill=bill, lines=bill.lines, client=person, prop=person, payments=[], methods={},
+                       due=5000, upi_qr=None)
     assert "Door Blocker (15ml)" in html and "· Shutter" in html and "₹5,000" in html
+
+
+def test_grouped_items_print_as_one_line():
+    day = date(2026, 11, 20)
+    line = lambda description, qty, price, kind="charge", printed=None, note=None: SimpleNamespace(
+        description=description, note=note, quantity=qty, unit_price=price, kind=kind, charge_date=day, printed_as=printed)
+    lines = [line("ADITI Devta (N7) Balancer (5ml)", 1, 1500, printed="Devta Balancer (5ml)", note="North"),
+             line("Door Blocker (5ml)", 2, 1500, note="Entrance"),
+             line("BRAHMA Devta Balancer (5ml)", 2, 1500, printed="Devta Balancer (5ml)"),
+             line("BRAHMA Devta Balancer (15ml)", 1, 2500, printed="Devta Balancer (15ml)"),
+             line("BNI Member Discount", 1, 650, kind="discount")]
+    printed = printed_lines(lines, lambda l: l.printed_as, by_date=True)
+    assert [(p.description, p.quantity, p.unit_price, p.note) for p in printed] == [
+        ("Devta Balancer (5ml)", 3, 1500, None), ("Door Blocker (5ml)", 2, 1500, "Entrance"),
+        ("Devta Balancer (15ml)", 1, 2500, None), ("BNI Member Discount", 1, 650, None)]
+    assert sum(p.signed_amount for p in printed) == 3 * 1500 + 3000 + 2500 - 650
+    detailed = printed_lines(lines, lambda l: None)
+    assert [p.description for p in detailed] == [l.description for l in lines]
+
+
+async def test_catalog_groups(api):
+    groups = (await api.get("/api/v1/catalog/groups")).json()
+    assert [(g["name"], g["printed_name"]) for g in groups][:2] == [
+        ("Devta Balancers", "Devta Balancer"), ("Direction Balancers", "Direction Balancer")]
+    yantras = (await api.post("/api/v1/catalog/groups", json={"name": "Pyramids", "printed_name": "Vastu Pyramid"})).json()
+    assert (yantras["printed_name"], yantras["position"]) == ("Vastu Pyramid", len(groups) + 1)
+    assert (await api.post("/api/v1/catalog/groups", json={"name": "pyramids"})).status_code == 409
+
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    moved = await api.patch(f"/api/v1/catalog/{toilet['id']}", json={"group_id": yantras["id"]})
+    assert moved.status_code == 200 and moved.json()["group_id"] == yantras["id"]
+    assert (await api.patch(f"/api/v1/catalog/{toilet['id']}", json={"group_id": "nope"})).status_code == 400
+    assert (await api.delete(f"/api/v1/catalog/groups/{yantras['id']}")).status_code == 409   # not empty
+
+    renamed = (await api.patch(f"/api/v1/catalog/groups/{yantras['id']}", json={"name": "Pyramids", "printed_name": ""})).json()
+    assert renamed["printed_name"] is None
+
+
+async def test_report_names_devtas_by_code_one_line_per_place(api):
+    pid = (await new_client(api))["properties"][0]["id"]
+    devtas = next(g for g in (await api.get("/api/v1/catalog/groups")).json() if g["name"] == "Devta Balancers")
+    shikhi = (await api.post("/api/v1/catalog", json={"kind": "remedy", "name": "SHIKHI Devta Balancer", "size_ml": 5,
+                                                       "unit_price": 1500, "group_id": devtas["id"], "code": " e1 "})).json()
+    assert shikhi["code"] == "E1"
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    await api.post(f"/api/v1/properties/{pid}/charges", json={"charge_date": "2026-11-20", "lines": [
+        {"catalog_item_id": shikhi["id"], "quantity": 1, "note": "Kitchen"},
+        {"catalog_item_id": shikhi["id"], "quantity": 1, "note": "Bedroom"},
+        {"catalog_item_id": toilet["id"], "quantity": 2, "note": "Both toilets"}]})
+    from app.api.api_v1.endpoints import documents
+    captured = {}
+    original = documents.render_pdf
+    documents.render_pdf = lambda template, **context: captured.update(context) or b"%PDF-"
+    try:
+        assert (await api.get(f"/api/v1/properties/{pid}/report.pdf")).status_code == 200
+    finally:
+        documents.render_pdf = original
+    assert [(r["name"], r["note"], r["quantity"]) for r in captured["remedies"]] == [
+        ("Devta Balancer E1 (5ml)", "Kitchen", 1), ("Devta Balancer E1 (5ml)", "Bedroom", 1),
+        ("Toilet Blocker (5ml)", "Both toilets", 2)]

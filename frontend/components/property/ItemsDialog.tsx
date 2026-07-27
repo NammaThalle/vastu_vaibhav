@@ -5,23 +5,25 @@ import { Minus, Plus, Search } from "lucide-react"
 
 import { Field } from "@/components/common"
 import { FormDialog } from "@/components/FormDialog"
+import { Chips, DISCOUNTS } from "@/components/property/dialogs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, unwrap, type CatalogItem, type Schemas } from "@/lib/api/client"
 import { rupees, todayIso } from "@/lib/format"
-import { useAction, useCatalog } from "@/lib/queries"
+import { bySection } from "@/lib/catalog-groups"
+import { useAction, useCatalog, useCatalogGroups } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 type Tab = "remedy" | "service" | "other"
 
 /** Catalog items grouped by name, so a remedy shows once with its 5ml/15ml choices.
  *  A remedy without a size is sold per piece. */
-type Group = { name: string; bySize: Map<number | null, CatalogItem> }
+type Group = { name: string; bySize: Map<number | null, CatalogItem>; group_id: string | null }
 
 function groupItems(items: CatalogItem[], kind: "remedy" | "service"): Group[] {
     const groups = new Map<string, Group>()
     for (const item of items.filter((i) => i.kind === kind)) {
-        const group = groups.get(item.name) ?? { name: item.name, bySize: new Map() }
+        const group = groups.get(item.name) ?? { name: item.name, bySize: new Map(), group_id: item.group_id ?? null }
         group.bySize.set(item.size_ml, item)
         groups.set(item.name, group)
     }
@@ -114,6 +116,7 @@ export function ItemsDialog({
     mode?: "charges" | "quote"
 }) {
     const catalog = useCatalog()
+    const catalogGroups = useCatalogGroups().data ?? []
     const [tab, setTab] = React.useState<Tab>("remedy")
     const [query, setQuery] = React.useState("")
     const [date, setDate] = React.useState(todayIso())
@@ -121,6 +124,7 @@ export function ItemsDialog({
     const [notes, setNotes] = React.useState<Map<string, string>>(new Map())
     const [other, setOther] = React.useState({ description: "", unit_price: "", quantity: "1" })
     const [quoteNotes, setQuoteNotes] = React.useState("")
+    const [discount, setDiscount] = React.useState({ description: "", amount: "" })
     const quoting = mode === "quote"
 
     const items = catalog.data ?? []
@@ -135,12 +139,17 @@ export function ItemsDialog({
     if (other.description.trim() && Number(other.unit_price) >= 0 && other.unit_price !== "") {
         lines.push({ description: other.description.trim(), unit_price: Number(other.unit_price), quantity: Math.max(1, Number(other.quantity) || 1) })
     }
-    const total = lines.reduce(
+    const subtotal = lines.reduce(
         (sum, l) => sum + (l.unit_price ?? byId.get(l.catalog_item_id!)?.unit_price ?? 0) * (l.quantity ?? 1),
         0,
     )
-
     const count = lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0)
+
+    // A quote says what the client will pay, so it can carry a discount (a BNI 10%, say).
+    // Charges get theirs from the separate discount button.
+    const discountAmount = quoting && discount.description.trim() ? Number(discount.amount) || 0 : 0
+    if (discountAmount > 0) lines.push({ kind: "discount", description: discount.description.trim(), unit_price: discountAmount, quantity: 1 })
+    const total = subtotal - discountAmount
 
     const save = useAction(
         (): Promise<unknown> =>
@@ -207,12 +216,39 @@ export function ItemsDialog({
                         <Input className="pl-9" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
                     </div>
                     <ul className="h-[42dvh] divide-y divide-amber-900/5 overflow-y-auto rounded-2xl border border-white/70 bg-white/50 dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-white/[0.03]">
-                        {shown.map((group) => (
-                            <GroupRow key={group.name} group={group} quantities={quantities} setQuantity={setQuantity} notes={notes} setNote={setNote} />
+                        {bySection(shown, tab === "remedy" ? catalogGroups : []).map((section) => (
+                            <React.Fragment key={section.group?.id ?? "none"}>
+                                {tab === "remedy" && catalogGroups.length > 0 && (
+                                    <li className="sticky top-0 z-10 bg-secondary/90 px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground backdrop-blur">
+                                        {section.group?.name ?? "No group"}
+                                    </li>
+                                )}
+                                {section.items.map((group) => (
+                                    <GroupRow key={group.name} group={group} quantities={quantities} setQuantity={setQuantity} notes={notes} setNote={setNote} />
+                                ))}
+                            </React.Fragment>
                         ))}
                         {shown.length === 0 && <li className="p-4 text-center text-sm text-muted-foreground">Nothing found. Use Other, or add it in Catalog.</li>}
                     </ul>
                 </>
+            )}
+            {quoting && (
+                <div className="space-y-2 rounded-2xl border border-amber-900/10 p-3 dark:border-white/10">
+                    <div className="text-sm font-medium">Discount (optional)</div>
+                    <Chips options={DISCOUNTS} value={discount.description} onPick={(description) => setDiscount({ ...discount, description })} />
+                    <div className="grid grid-cols-2 gap-2">
+                        <Input aria-label="Discount reason" placeholder="Reason" value={discount.description}
+                            onChange={(e) => setDiscount({ ...discount, description: e.target.value })} />
+                        <Input aria-label="Discount amount" type="number" inputMode="numeric" min={0} step={1} placeholder="Amount (Rs)"
+                            value={discount.amount} onChange={(e) => setDiscount({ ...discount, amount: e.target.value })} />
+                    </div>
+                    {subtotal > 0 && (
+                        <button type="button" className="text-xs text-primary underline-offset-2 hover:underline"
+                            onClick={() => setDiscount({ description: discount.description || DISCOUNTS[0], amount: String(Math.round(subtotal / 10)) })}>
+                            10% of {rupees(subtotal)} is {rupees(Math.round(subtotal / 10))}
+                        </button>
+                    )}
+                </div>
             )}
             {quoting && (
                 <Field label="Notes on the quote (optional)">

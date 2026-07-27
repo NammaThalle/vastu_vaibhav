@@ -4,17 +4,26 @@ stock = last count + bottles received since + added since - removed since - bill
 
 A count taken on a day includes everything dated that day, so only later events move it.
 Without any count, stock starts at zero and can go negative: that is the prompt to count.
-Cost is the average price paid across every received order line for the item.
+Cost comes from purchases: every order that is not cancelled, received or on the way, from
+the supplier sync, a paste, or a purchase recorded by hand from another vendor. An order's
+discounts and charges are spread over its products in proportion to their amounts; payment
+lines (eWallet, an advance) are how it was paid and change nothing. The cost of an item on a
+day is its unit cost in the latest purchase ordered on or before that day: the catalog shows
+today's, and a sale's earnings use the one from the day of the sale.
 """
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
+from typing import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models import CatalogItem, Charge, StockAdjustment, SupplierOrder, SupplierOrderLine, SupplierProduct
+from app.models import (
+    CatalogItem, Charge, Quote, StockAdjustment, SupplierOrder, SupplierOrderLine, SupplierProduct,
+)
 from app.models.enums import AdjustmentKind, ChargeKind, ItemKind, OrderLineKind, SupplierOrderStatus
 
 
@@ -28,10 +37,58 @@ class StockLevel:
     in_stock: int
     counted_on: date | None
     received: int        # since the last count (or ever, without a count)
+    on_the_way: int      # in orders placed but not received yet
     billed: int          # since the last count (or ever)
-    avg_cost: int | None
-    margin: int | None   # list price minus average cost
+    latest_cost: int | None   # unit cost in the latest purchase
+    margin: int | None        # list price minus latest cost
     low: bool
+
+
+@dataclass(frozen=True)
+class Purchase:
+    day: date            # the order date: the price is agreed when the order is placed
+    unit_cost: int       # after the order's discounts and charges
+
+
+def cost_factor(lines: Iterable[SupplierOrderLine]) -> Decimal:
+    """What each rupee of products really cost once the order's discounts and charges are spread over them."""
+    lines = list(lines)
+    products = sum(line.amount for line in lines if line.kind == OrderLineKind.PRODUCT)
+    adjustments = sum(line.amount for line in lines if line.kind in (OrderLineKind.DISCOUNT, OrderLineKind.CHARGE))
+    return Decimal(products + adjustments) / products if products > 0 else Decimal(1)
+
+
+async def _products(db: AsyncSession) -> dict[str, SupplierProduct]:
+    return {p.id: p for p in await db.scalars(select(SupplierProduct))}
+
+
+async def purchase_history(db: AsyncSession) -> dict[str, list[Purchase]]:
+    """Unit cost per catalog item in each purchase, oldest first. A set's price is shared
+    equally over the pieces in it."""
+    products = await _products(db)
+    orders = await db.scalars(select(SupplierOrder).where(SupplierOrder.status != SupplierOrderStatus.CANCELLED)
+                              .order_by(SupplierOrder.order_date, SupplierOrder.created_at))
+    history: dict[str, list[Purchase]] = defaultdict(list)
+    for order in orders:
+        factor = cost_factor(order.lines)
+        spent: dict[str, Decimal] = defaultdict(Decimal)
+        bought: dict[str, int] = defaultdict(int)
+        for line in order.lines:
+            product = products.get(line.supplier_product_id)
+            if line.kind != OrderLineKind.PRODUCT or product is None or not line.quantity:
+                continue
+            for part in product.parts:
+                spent[part.catalog_item_id] += line.amount * factor * part.quantity / product.pieces
+                bought[part.catalog_item_id] += line.quantity * part.quantity
+        for item_id, quantity in bought.items():
+            history[item_id].append(Purchase(order.order_date, round(spent[item_id] / quantity)))
+    return history
+
+
+def cost_on(purchases: list[Purchase], day: date) -> int | None:
+    """Unit cost in the latest purchase on or before the day; None before the first purchase."""
+    earlier = [p.unit_cost for p in purchases if p.day <= day]
+    return earlier[-1] if earlier else None
 
 
 @dataclass(frozen=True)
@@ -54,19 +111,22 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
             changes[adj.catalog_item_id].append(adj)
 
     received: dict[str, list[tuple[date, int]]] = defaultdict(list)
-    cost_total: dict[str, int] = defaultdict(int)
-    cost_qty: dict[str, int] = defaultdict(int)
+    products = await _products(db)
     rows = await db.execute(
-        select(SupplierOrderLine.quantity, SupplierOrderLine.unit_cost, SupplierProduct.catalog_item_id,
-               SupplierOrder.received_on)
-        .join(SupplierProduct, SupplierOrderLine.supplier_product_id == SupplierProduct.id)
+        select(SupplierOrderLine.quantity, SupplierOrderLine.supplier_product_id, SupplierOrder.received_on)
         .join(SupplierOrder, SupplierOrderLine.order_id == SupplierOrder.id)
-        .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.RECEIVED,
-               SupplierProduct.catalog_item_id.is_not(None)))
-    for qty, unit_cost, item_id, received_on in rows:
-        received[item_id].append((received_on, qty))
-        cost_total[item_id] += qty * unit_cost
-        cost_qty[item_id] += qty
+        .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.RECEIVED))
+    for qty, product_id, received_on in rows:
+        for part in products[product_id].parts:
+            received[part.catalog_item_id].append((received_on, qty * part.quantity))
+    coming: dict[str, int] = defaultdict(int)
+    for qty, product_id in await db.execute(
+            select(SupplierOrderLine.quantity, SupplierOrderLine.supplier_product_id)
+            .join(SupplierOrder, SupplierOrderLine.order_id == SupplierOrder.id)
+            .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.ON_THE_WAY)):
+        for part in products[product_id].parts:
+            coming[part.catalog_item_id] += qty * part.quantity
+    history = await purchase_history(db)
 
     billed: dict[str, list[tuple[date, int]]] = defaultdict(list)
     for charge in await db.scalars(select(Charge).where(
@@ -87,10 +147,23 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
             if later:
                 moved += adj.quantity if adj.kind == AdjustmentKind.ADD else -adj.quantity
         in_stock = (count.quantity if count else 0) + got - sold + moved
-        avg = round(cost_total[item.id] / cost_qty[item.id]) if cost_qty[item.id] else None
+        latest = history[item.id][-1].unit_cost if history[item.id] else None
         levels[item.id] = StockLevel(
-            catalog_item_id=item.id, in_stock=in_stock, counted_on=since, received=got, billed=sold,
-            avg_cost=avg, margin=item.unit_price - avg if avg is not None else None,
+            catalog_item_id=item.id, in_stock=in_stock, counted_on=since, received=got, on_the_way=coming[item.id],
+            billed=sold,
+            latest_cost=latest, margin=item.unit_price - latest if latest is not None else None,
             low=item.is_active and in_stock <= threshold,
         )
     return levels
+
+
+async def needed_for_quotes(db: AsyncSession) -> dict[str, int]:
+    """Remedies on approved quotes that are not on the bill yet: promised, not yet installed."""
+    needed: dict[str, int] = defaultdict(int)
+    quotes = await db.scalars(select(Quote).where(Quote.approved_on.is_not(None), Quote.voided_at.is_(None)))
+    remedies = set(await db.scalars(select(CatalogItem.id).where(CatalogItem.kind == ItemKind.REMEDY)))
+    for quote in quotes:
+        for line in quote.lines:
+            if line.kind == ChargeKind.CHARGE and line.catalog_item_id in remedies and line.left_to_bill:
+                needed[line.catalog_item_id] += line.left_to_bill
+    return needed

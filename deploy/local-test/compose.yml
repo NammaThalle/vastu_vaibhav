@@ -1,0 +1,59 @@
+# Test copy of the production stack on the MacBook, started by vastu-test.sh.
+# Same containers and settings as deploy/compose.yml, plus a small Caddy in front that does
+# what the central homelab Caddy does: /api/* to api, everything else to web, on one port.
+# Settings, the database copy and the config live in VASTU_TEST_DIR (~/docker/vastu-test),
+# outside the repository, because they hold real client data.
+name: vastu-test
+
+x-api: &api
+  image: ${VASTU_API_IMAGE:-vastu-test-api:local}
+  env_file: ${VASTU_TEST_DIR:?}/.env
+  environment:
+    DATABASE_URL: sqlite+aiosqlite:////data/vastu.db
+    ENVIRONMENT: production
+    INSTANCE_LABEL: Test copy on this Mac
+  volumes:
+    - ${VASTU_TEST_DIR:?}/data:/data
+    - ${VASTU_TEST_DIR:?}/config:/app/config:ro
+
+services:
+  # migrate uses the image api builds, so it is built once, not twice.
+  migrate:
+    <<: *api
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    <<: *api
+    build:
+      context: ../../backend
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: ${VASTU_WEB_IMAGE:-vastu-test-web:local}
+    build:
+      context: ../../frontend
+      target: web
+    restart: "no"
+
+  proxy:
+    image: caddy:2.10-alpine
+    restart: "no"
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:${VASTU_TEST_PORT:-8020}:80"

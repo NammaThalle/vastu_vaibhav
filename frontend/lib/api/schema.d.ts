@@ -28,7 +28,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Bill Pdf */
+        /**
+         * Bill Pdf
+         * @description detail=true prints every line as recorded (for the installer); otherwise grouped items
+         *     print as one line under the name they had when the bill was issued.
+         */
         get: operations["bill_pdf_api_v1_bills__bill_id__pdf_get"];
         put?: never;
         post?: never;
@@ -73,6 +77,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Groups */
+        get: operations["list_groups_api_v1_catalog_groups_get"];
+        put?: never;
+        /** Add Group */
+        post: operations["add_group_api_v1_catalog_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Group */
+        delete: operations["delete_group_api_v1_catalog_groups__group_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Group
+         * @description Renaming the printed name changes quotes printed from now on; issued bills keep theirs.
+         */
+        patch: operations["update_group_api_v1_catalog_groups__group_id__patch"];
+        trace?: never;
+    };
     "/api/v1/catalog/{item_id}": {
         parameters: {
             query?: never;
@@ -83,7 +126,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Catalog Item
+         * @description Delete an item that was never used. Supplier products holding it, alone or in a set,
+         *     go back to the list of products to match. Items used on a charge, bill, quote or stock count can only be hidden.
+         */
+        delete: operations["delete_catalog_item_api_v1_catalog__item_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -91,6 +139,27 @@ export interface paths {
          * @description Price changes apply to new charges only; past bills keep the price they were sold at.
          */
         patch: operations["update_catalog_item_api_v1_catalog__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/catalog/{item_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Item Usage
+         * @description Every client and property this item was charged to, with the note on each line and what
+         *     it earned: its price minus the item's cost on the day of the charge.
+         */
+        get: operations["item_usage_api_v1_catalog__item_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/charges/{charge_id}": {
@@ -496,9 +565,32 @@ export interface paths {
         put?: never;
         /**
          * Accept Quote
-         * @description Add every line of the quote to the property's bill as charges.
+         * @description Add what was installed on one visit to the bill. Without lines, everything still to bill.
+         *     Discounts on the quote are shared in proportion to the value billed on each visit; the visit
+         *     that completes the quote takes the rest, so the total always comes out as quoted.
          */
         post: operations["accept_quote_api_v1_quotes__quote_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quotes/{quote_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Quote
+         * @description The client said yes: its remedies count as needed until they are on the bill.
+         *     Nothing is due yet; an advance is recorded as a payment.
+         */
+        post: operations["approve_quote_api_v1_quotes__quote_id__approve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -512,7 +604,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Quote Pdf */
+        /**
+         * Quote Pdf
+         * @description detail=true prints every line as recorded; otherwise grouped items print as one line.
+         */
         get: operations["quote_pdf_api_v1_quotes__quote_id__pdf_get"];
         put?: never;
         post?: never;
@@ -593,6 +688,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/adjustments/{adjustment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Adjustment
+         * @description Take back a stock change entered by mistake.
+         */
+        delete: operations["delete_adjustment_api_v1_stock_adjustments__adjustment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/counts": {
         parameters: {
             query?: never;
@@ -626,7 +741,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Line */
+        /**
+         * Update Line
+         * @description Correct a product line's quantity, or say what a money line is (discount, charge or payment).
+         */
         patch: operations["update_line_api_v1_supplier_order_lines__line_id__patch"];
         trace?: never;
     };
@@ -716,6 +834,26 @@ export interface paths {
          * @description Remember what a supplier product is. Applies to every order, past and future.
          */
         post: operations["match_product_api_v1_supplier_products__product_id__match_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/supplier/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Purchase
+         * @description A purchase from another vendor (a Surya Pratima, say): adds stock and gives the item a dated cost.
+         */
+        post: operations["record_purchase_api_v1_supplier_purchases_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -850,8 +988,33 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** CatalogGroupIn */
+        CatalogGroupIn: {
+            /** Name */
+            name: string;
+            /**
+             * Printed Name
+             * @description Prints its items as one line under this name; empty prints each item's own name
+             */
+            printed_name?: string | null;
+        };
+        /** CatalogGroupOut */
+        CatalogGroupOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Printed Name */
+            printed_name: string | null;
+        };
         /** CatalogItemCreate */
         CatalogItemCreate: {
+            /** Code */
+            code?: string | null;
+            /** Group Id */
+            group_id?: string | null;
             kind: components["schemas"]["ItemKind"];
             /** Name */
             name: string;
@@ -865,8 +1028,18 @@ export interface components {
         };
         /** CatalogItemOut */
         CatalogItemOut: {
+            /** Code */
+            code: string | null;
+            /** Group Id */
+            group_id: string | null;
             /** Id */
             id: string;
+            /**
+             * In Use
+             * @description On a charge, bill, quote or stock count, so it can be hidden but not deleted
+             * @default false
+             */
+            in_use: boolean;
             /** Is Active */
             is_active: boolean;
             kind: components["schemas"]["ItemKind"];
@@ -879,6 +1052,13 @@ export interface components {
         };
         /** CatalogItemUpdate */
         CatalogItemUpdate: {
+            /**
+             * Code
+             * @description Empty clears it
+             */
+            code?: string | null;
+            /** Group Id */
+            group_id?: string | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Name */
@@ -1090,6 +1270,13 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Health */
+        Health: {
+            /** Instance */
+            instance?: string | null;
+            /** Status */
+            status: string;
+        };
         /** HomeSummary */
         HomeSummary: {
             /** Collected This Month */
@@ -1108,10 +1295,90 @@ export interface components {
             upcoming_visits: components["schemas"]["UpcomingVisit"][];
         };
         /**
+         * HomeUse
+         * @description Pieces taken for use at home: out of stock, not a sale, valued at cost.
+         */
+        HomeUse: {
+            /**
+             * Adjusted On
+             * Format: date
+             */
+            adjusted_on: string;
+            /** Adjustment Id */
+            adjustment_id: string;
+            /**
+             * Cost
+             * @description Cost on that date times quantity; None before any recorded purchase
+             */
+            cost: number | null;
+            /** Note */
+            note: string | null;
+            /** Quantity */
+            quantity: number;
+        };
+        /**
          * ItemKind
          * @enum {string}
          */
         ItemKind: "remedy" | "service";
+        /** ItemUsage */
+        ItemUsage: {
+            /**
+             * Home Uses
+             * @description Taken for use at home, newest first
+             */
+            home_uses: components["schemas"]["HomeUse"][];
+            item: components["schemas"]["CatalogItemOut"];
+            /**
+             * Property Count
+             * @description Properties with at least one charge that is not voided
+             */
+            property_count: number;
+            /**
+             * Total Quantity
+             * @description Units on charges that are not voided
+             */
+            total_quantity: number;
+            /**
+             * Uses
+             * @description Newest first, voided charges included
+             */
+            uses: components["schemas"]["ItemUse"][];
+        };
+        /**
+         * ItemUse
+         * @description One charge for a catalog item, with where it went.
+         */
+        ItemUse: {
+            /**
+             * Charge Date
+             * Format: date
+             */
+            charge_date: string;
+            /** Charge Id */
+            charge_id: string;
+            /** Client Id */
+            client_id: string;
+            /** Client Name */
+            client_name: string;
+            /**
+             * Earned
+             * @description Price on this line minus the cost on its date, times quantity; None when voided or bought before any recorded purchase
+             */
+            earned: number | null;
+            /** Note */
+            note: string | null;
+            /** Property Id */
+            property_id: string;
+            /** Property Label */
+            property_label: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price: number;
+            /** Voided */
+            voided: boolean;
+        };
         /** LowStockItem */
         LowStockItem: {
             /** Catalog Item Id */
@@ -1137,16 +1404,23 @@ export interface components {
         };
         /**
          * OrderLineKind
+         * @description What a line of a supplier order is. Only products are stock; the rest is money on the
+         *     order, and its kind says whether it changes what the products cost.
          * @enum {string}
          */
-        OrderLineKind: "product" | "extra";
+        OrderLineKind: "product" | "discount" | "charge" | "payment";
         /** OrderLineUpdate */
         OrderLineUpdate: {
             /**
-             * Quantity
-             * @description Bottles actually kept, e.g. after a return
+             * Kind
+             * @description Other lines: whether the amount lowers cost, raises it, or is only how the order was paid
              */
-            quantity: number;
+            kind?: ("discount" | "charge" | "payment") | null;
+            /**
+             * Quantity
+             * @description Product lines: bottles actually kept, e.g. after a return
+             */
+            quantity?: number | null;
         };
         /**
          * OrderSource
@@ -1214,17 +1488,48 @@ export interface components {
         };
         /**
          * ProductMatch
-         * @description Exactly one of: an existing catalog item, a new catalog item, or not for business.
+         * @description Exactly one of: what it holds in catalog items (one remedy, or each remedy of a set),
+         *     a new catalog item, or not for business.
          */
         ProductMatch: {
-            /** Catalog Item Id */
-            catalog_item_id?: string | null;
             new_item?: components["schemas"]["NewCatalogItem"] | null;
             /**
              * Not For Business
              * @default false
              */
             not_for_business?: boolean;
+            /** Parts */
+            parts?: components["schemas"]["ProductPart-Input"][];
+        };
+        /**
+         * ProductPart
+         * @description One catalog item in a supplier product, and how many of it one unit holds.
+         */
+        "ProductPart-Input": {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** Name */
+            name?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity?: number;
+        };
+        /**
+         * ProductPart
+         * @description One catalog item in a supplier product, and how many of it one unit holds.
+         */
+        "ProductPart-Output": {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** Name */
+            name: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
         };
         /** PropertyCreate */
         PropertyCreate: {
@@ -1373,14 +1678,66 @@ export interface components {
             recommendations: string | null;
             summary: components["schemas"]["Summary"];
         };
+        /**
+         * PurchaseCreate
+         * @description A purchase from a vendor outside the supplier sync, typed in by hand. Saved as a received order.
+         */
+        PurchaseCreate: {
+            /** Lines */
+            lines: components["schemas"]["PurchaseLine"][];
+            /**
+             * Purchased On
+             * Format: date
+             */
+            purchased_on: string;
+            /**
+             * Reference
+             * @description The vendor's bill number, if there is one
+             */
+            reference?: string | null;
+            /** Vendor */
+            vendor: string;
+        };
+        /** PurchaseLine */
+        PurchaseLine: {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Unit Cost
+             * @description Whole rupees
+             */
+            unit_cost: number;
+        };
         /** QuoteAccept */
         QuoteAccept: {
             /**
              * Charge Date
              * Format: date
-             * @description Date the accepted lines are added to the bill
+             * @description Day of the visit: the date of the charges
              */
             charge_date: string;
+            /**
+             * Lines
+             * @description Items installed on this visit; leave out to bill everything still to bill
+             */
+            lines?: components["schemas"]["QuoteBillLine"][] | null;
+        };
+        /** QuoteApprove */
+        QuoteApprove: {
+            /**
+             * Approved On
+             * @description Day the client said yes; null takes the approval back
+             */
+            approved_on: string | null;
+        };
+        /** QuoteBillLine */
+        QuoteBillLine: {
+            /** Quantity */
+            quantity: number;
+            /** Quote Line Id */
+            quote_line_id: string;
         };
         /** QuoteCreate */
         QuoteCreate: {
@@ -1398,9 +1755,20 @@ export interface components {
         QuoteLineOut: {
             /** Amount */
             amount: number;
+            /** Billed Quantity */
+            billed_quantity: number;
+            /** Catalog Item Id */
+            catalog_item_id: string | null;
             /** Description */
             description: string;
+            /** Id */
+            id: string;
             kind: components["schemas"]["ChargeKind"];
+            /**
+             * Left To Bill
+             * @description Pieces still to install for an item; rupees still to give for a discount
+             */
+            left_to_bill: number;
             /** Note */
             note: string | null;
             /** Quantity */
@@ -1412,6 +1780,8 @@ export interface components {
         QuoteOut: {
             /** Accepted At */
             accepted_at: string | null;
+            /** Approved On */
+            approved_on: string | null;
             /** Id */
             id: string;
             /**
@@ -1439,7 +1809,7 @@ export interface components {
          * QuoteStatus
          * @enum {string}
          */
-        QuoteStatus: "open" | "accepted" | "declined";
+        QuoteStatus: "open" | "approved" | "part_billed" | "accepted" | "declined";
         /**
          * ReferralSource
          * @enum {string}
@@ -1458,7 +1828,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "add" | "remove";
+            kind: "add" | "remove" | "home";
             /** Quantity */
             quantity: number;
             /** Reason */
@@ -1476,8 +1846,6 @@ export interface components {
         };
         /** StockItem */
         StockItem: {
-            /** Avg Cost */
-            avg_cost: number | null;
             /** Billed */
             billed: number;
             /** Catalog Item Id */
@@ -1488,12 +1856,25 @@ export interface components {
             in_stock: number;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Latest Cost
+             * @description Unit cost in the latest purchase, after its discounts and charges
+             */
+            latest_cost: number | null;
             /** Low */
             low: boolean;
-            /** Margin */
+            /**
+             * Margin
+             * @description List price minus latest cost
+             */
             margin: number | null;
             /** Name */
             name: string;
+            /**
+             * On The Way
+             * @description Pieces in orders placed but not received yet
+             */
+            on_the_way: number;
             /** Received */
             received: number;
             /** Size Ml */
@@ -1512,6 +1893,11 @@ export interface components {
             /** Products To Match */
             products_to_match: number;
             sync: components["schemas"]["SyncStatus"];
+            /**
+             * To Order
+             * @description Remedies needed for approved quotes, most to order first
+             */
+            to_order: components["schemas"]["ToOrder"][];
         };
         /** Summary */
         Summary: {
@@ -1539,7 +1925,10 @@ export interface components {
         };
         /** SupplierOrderDetail */
         SupplierOrderDetail: {
-            /** Business Cost */
+            /**
+             * Business Cost
+             * @description Matched products, after the order's discounts and charges
+             */
             business_cost: number;
             /** Deliveries */
             deliveries: components["schemas"]["SupplierDeliveryOut"][];
@@ -1564,6 +1953,8 @@ export interface components {
             reference: string;
             source: components["schemas"]["OrderSource"];
             status: components["schemas"]["SupplierOrderStatus"];
+            /** Supplier Name */
+            supplier_name: string;
             /** Total */
             total: number;
             /** Unmatched Lines */
@@ -1591,7 +1982,10 @@ export interface components {
         SupplierOrderStatus: "on_the_way" | "received" | "cancelled";
         /** SupplierOrderSummary */
         SupplierOrderSummary: {
-            /** Business Cost */
+            /**
+             * Business Cost
+             * @description Matched products, after the order's discounts and charges
+             */
             business_cost: number;
             /** Id */
             id: string;
@@ -1610,6 +2004,8 @@ export interface components {
             reference: string;
             source: components["schemas"]["OrderSource"];
             status: components["schemas"]["SupplierOrderStatus"];
+            /** Supplier Name */
+            supplier_name: string;
             /** Total */
             total: number;
             /** Unmatched Lines */
@@ -1630,10 +2026,6 @@ export interface components {
         };
         /** SupplierProductOut */
         SupplierProductOut: {
-            /** Catalog Item Id */
-            catalog_item_id: string | null;
-            /** Catalog Item Name */
-            catalog_item_name: string | null;
             /** External Ref */
             external_ref: string;
             /** Id */
@@ -1646,6 +2038,8 @@ export interface components {
             name: string;
             /** Not For Business */
             not_for_business: boolean;
+            /** Parts */
+            parts: components["schemas"]["ProductPart-Output"][];
             /** Size Ml */
             size_ml: number | null;
             /** Suggested Catalog Item Id */
@@ -1669,8 +2063,41 @@ export interface components {
             last_ok: boolean | null;
             /** Last Run At */
             last_run_at: string | null;
+            /**
+             * Orders Read
+             * @description While running: order pages read so far
+             */
+            orders_read: number;
+            /**
+             * Orders To Read
+             * @description While running: order pages this run will read, once the order list is in
+             */
+            orders_to_read: number | null;
             /** Running */
             running: boolean;
+        };
+        /**
+         * ToOrder
+         * @description A remedy promised on approved quotes, against what is on the shelf and on the way.
+         */
+        ToOrder: {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** In Stock */
+            in_stock: number;
+            /** Name */
+            name: string;
+            /** Needed */
+            needed: number;
+            /** On The Way */
+            on_the_way: number;
+            /** Size Ml */
+            size_ml: number | null;
+            /**
+             * To Order
+             * @description needed minus what is in stock and on the way; 0 when covered
+             */
+            to_order: number;
         };
         /** Token */
         Token: {
@@ -1817,16 +2244,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };
     };
     bill_pdf_api_v1_bills__bill_id__pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                detail?: boolean;
+            };
             header?: never;
             path: {
                 bill_id: string;
@@ -1954,6 +2381,152 @@ export interface operations {
             };
         };
     };
+    list_groups_api_v1_catalog_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogGroupOut"][];
+                };
+            };
+        };
+    };
+    add_group_api_v1_catalog_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogGroupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogGroupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_group_api_v1_catalog_groups__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_api_v1_catalog_groups__group_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogGroupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogGroupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_catalog_item_api_v1_catalog__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_catalog_item_api_v1_catalog__item_id__patch: {
         parameters: {
             query?: never;
@@ -1976,6 +2549,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    item_usage_api_v1_catalog__item_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemUsage"];
                 };
             };
             /** @description Validation Error */
@@ -2771,9 +3375,46 @@ export interface operations {
             };
         };
     };
-    quote_pdf_api_v1_quotes__quote_id__pdf_get: {
+    approve_quote_api_v1_quotes__quote_id__approve_post: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteApprove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quote_pdf_api_v1_quotes__quote_id__pdf_get: {
+        parameters: {
+            query?: {
+                detail?: boolean;
+            };
             header?: never;
             path: {
                 quote_id: string;
@@ -2913,6 +3554,35 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_adjustment_api_v1_stock_adjustments__adjustment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                adjustment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3167,6 +3837,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierProductOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_purchase_api_v1_supplier_purchases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierOrderDetail"];
                 };
             };
             /** @description Validation Error */

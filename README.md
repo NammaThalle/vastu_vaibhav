@@ -78,6 +78,16 @@ cd backend && venv/bin/python -m pytest -q
 cd frontend && npm run typecheck && npm run build
 ```
 
+## Testing a release on the MacBook
+
+Before a release is tagged, run the same stack as the server, on a copy of the live data:
+
+```bash
+deploy/local-test/vastu-test.sh up
+```
+
+It builds the current checkout into the same images CI publishes, copies the live database and `config/app-settings.json` from the server (read only), and serves the app at `http://localhost:8020`, routed the same way as the central Caddy. Sign in with the live account. Settings and data live in `~/docker/vastu-test`, outside the repository; the supplier login can be added to its `.env` to test the order sync. `vastu-test.sh refresh` takes a fresh copy of live, `up 1.2.0` runs a published release, and `sync`, `logs`, `status` and `down` do what they say. Use Chrome, Brave or Firefox: the sign-in cookie is marked secure, as on the server, and only they accept it on plain `http://localhost`.
+
 ## Production
 
 Images are published by CI when a version tag such as `v1.0.0` is pushed: `ghcr.io/nammathalle/vastu_vaibhav-api` and `ghcr.io/nammathalle/vastu_vaibhav-web`.

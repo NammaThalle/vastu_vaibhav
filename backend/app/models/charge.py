@@ -13,6 +13,8 @@ class Charge(IdMixin, TimestampMixin, Base):
     Description, quantity and unit price are copied at the time of entry and never
     follow later catalog changes. The note says where or how this line applies, such as
     shutter or main gate for a door blocker. Amounts are whole rupees. Lines are voided, never deleted.
+    quote_line_id is set on charges added from a quote, so a quote installed over several visits
+    knows what is already on the bill.
     """
 
     __tablename__ = "charges"
@@ -24,6 +26,7 @@ class Charge(IdMixin, TimestampMixin, Base):
     property_id: Mapped[str] = mapped_column(ForeignKey("properties.id", ondelete="RESTRICT"), index=True)
     visit_id: Mapped[str | None] = mapped_column(ForeignKey("visits.id", ondelete="RESTRICT"), index=True)
     catalog_item_id: Mapped[str | None] = mapped_column(ForeignKey("catalog_items.id", ondelete="RESTRICT"))
+    quote_line_id: Mapped[str | None] = mapped_column(ForeignKey("quote_lines.id", ondelete="RESTRICT"), index=True)
     kind: Mapped[ChargeKind] = mapped_column(db_enum(ChargeKind, "charge_kind"), default=ChargeKind.CHARGE)
     description: Mapped[str] = mapped_column(String(300))
     note: Mapped[str | None] = mapped_column(String(200))

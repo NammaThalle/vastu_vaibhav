@@ -31,7 +31,7 @@ async def test_bootstrap_admin_then_admin_only_user_creation(anon_client):
 async def test_business_routes_need_login(anon_client):
     for path in ("/api/v1/home", "/api/v1/clients", "/api/v1/catalog"):
         assert (await anon_client.get(path)).status_code == 401
-    assert (await anon_client.get("/api/health")).json() == {"status": "ok"}
+    assert (await anon_client.get("/api/health")).json() == {"status": "ok", "instance": None}
 
 
 async def test_me_works_for_stored_emails_that_fail_strict_validation(anon_client, tmp_path):

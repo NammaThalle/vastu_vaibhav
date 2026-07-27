@@ -9,6 +9,9 @@ export type ClientDetail = Schemas["ClientDetail"]
 export type PropertyDetail = Schemas["PropertyDetail"]
 export type PropertyWithSummary = Schemas["PropertyWithSummary"]
 export type CatalogItem = Schemas["CatalogItemOut"]
+export type CatalogGroup = Schemas["CatalogGroupOut"]
+export type ItemUse = Schemas["ItemUse"]
+export type ItemUsage = Schemas["ItemUsage"]
 export type Charge = Schemas["ChargeOut"]
 export type Payment = Schemas["PaymentOut"]
 export type Visit = Schemas["VisitOut"]
@@ -42,6 +45,7 @@ api.use(redirectOnLogout)
 /** Unwrap an openapi-fetch result, turning API errors into readable exceptions. */
 export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
     const { data, error, response } = await request
+    if (error === undefined && response.status === 204) return data as T  // deleted: no body
     if (error !== undefined || data === undefined) {
         throw new Error(errorMessage(error) ?? `Request failed (${response.status})`)
     }

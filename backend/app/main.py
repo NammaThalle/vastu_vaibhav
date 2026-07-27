@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -36,9 +37,14 @@ app.add_middleware(
 app.include_router(api_router, prefix="/api/v1")
 
 
-@app.get("/api/health")
-def health_check() -> dict:
-    return {"status": "ok"}
+class Health(BaseModel):
+    status: str
+    instance: str | None = None   # "Test copy on this Mac" on copies that are not the live app
+
+
+@app.get("/api/health", response_model=Health)
+def health_check() -> Health:
+    return Health(status="ok", instance=settings.INSTANCE_LABEL or None)
 
 
 logger.info("%s API ready", settings.PROJECT_NAME)

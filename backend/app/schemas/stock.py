@@ -19,9 +19,10 @@ class StockItem(BaseModel):
     in_stock: int
     counted_on: date | None
     received: int
+    on_the_way: int = Field(description="Pieces in orders placed but not received yet")
     billed: int
-    avg_cost: int | None
-    margin: int | None
+    latest_cost: int | None = Field(description="Unit cost in the latest purchase, after its discounts and charges")
+    margin: int | None = Field(description="List price minus latest cost")
     low: bool
 
 
@@ -31,10 +32,24 @@ class SyncStatus(BaseModel):
     last_run_at: datetime | None
     last_ok: bool | None
     last_message: str | None
+    orders_to_read: int | None = Field(description="While running: order pages this run will read, once the order list is in")
+    orders_read: int = Field(description="While running: order pages read so far")
+
+
+class ToOrder(BaseModel):
+    """A remedy promised on approved quotes, against what is on the shelf and on the way."""
+    catalog_item_id: str
+    name: str
+    size_ml: int | None
+    needed: int
+    in_stock: int
+    on_the_way: int
+    to_order: int = Field(description="needed minus what is in stock and on the way; 0 when covered")
 
 
 class StockOverview(BaseModel):
     items: list[StockItem]
+    to_order: list[ToOrder] = Field(description="Remedies needed for approved quotes, most to order first")
     low_stock_at: int
     products_to_match: int
     orders_to_review: int
@@ -53,7 +68,7 @@ class StockCount(BaseModel):
 
 class StockAdjustmentCreate(BaseModel):
     catalog_item_id: str
-    kind: Literal["add", "remove"]
+    kind: Literal["add", "remove", "home"]
     quantity: int = Field(gt=0)
     reason: str | None = Field(default=None, max_length=300)
     adjusted_on: date
@@ -61,13 +76,20 @@ class StockAdjustmentCreate(BaseModel):
 
 # Supplier products
 
+class ProductPart(ORMModel):
+    """One catalog item in a supplier product, and how many of it one unit holds."""
+
+    catalog_item_id: str
+    quantity: int = Field(default=1, ge=1, le=100)
+    name: str | None = None   # filled in on the way out
+
+
 class SupplierProductOut(ORMModel):
     id: str
     external_ref: str
     name: str
     size_ml: int | None
-    catalog_item_id: str | None
-    catalog_item_name: str | None = None
+    parts: list[ProductPart]
     not_for_business: bool
     matched: bool
     suggested_catalog_item_id: str | None = None
@@ -82,16 +104,20 @@ class NewCatalogItem(BaseModel):
 
 
 class ProductMatch(BaseModel):
-    """Exactly one of: an existing catalog item, a new catalog item, or not for business."""
+    """Exactly one of: what it holds in catalog items (one remedy, or each remedy of a set),
+    a new catalog item, or not for business."""
 
-    catalog_item_id: str | None = None
+    parts: list[ProductPart] = Field(default_factory=list, max_length=20)
     new_item: NewCatalogItem | None = None
     not_for_business: bool = False
 
     @model_validator(mode="after")
     def one_choice(self):
-        if sum([self.catalog_item_id is not None, self.new_item is not None, self.not_for_business]) != 1:
-            raise ValueError("Choose one: a catalog item, a new catalog item, or not for business")
+        if sum([bool(self.parts), self.new_item is not None, self.not_for_business]) != 1:
+            raise ValueError("Choose one: catalog remedies, a new catalog item, or not for business")
+        ids = [part.catalog_item_id for part in self.parts]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Each remedy goes in once; raise its count instead")
         return self
 
 
@@ -120,8 +146,9 @@ class SupplierOrderSummary(BaseModel):
     order_date: date
     status: SupplierOrderStatus
     received_on: date | None
+    supplier_name: str
     total: int
-    business_cost: int
+    business_cost: int = Field(description="Matched products, after the order's discounts and charges")
     source: OrderSource
     needs_review: str | None
     unmatched_lines: int
@@ -146,4 +173,20 @@ class SupplierOrderUpdate(BaseModel):
 
 
 class OrderLineUpdate(BaseModel):
-    quantity: int = Field(ge=0, description="Bottles actually kept, e.g. after a return")
+    quantity: int | None = Field(None, ge=0, description="Product lines: bottles actually kept, e.g. after a return")
+    kind: Literal["discount", "charge", "payment"] | None = Field(
+        None, description="Other lines: whether the amount lowers cost, raises it, or is only how the order was paid")
+
+
+class PurchaseLine(BaseModel):
+    catalog_item_id: str
+    quantity: int = Field(gt=0)
+    unit_cost: Rupees
+
+
+class PurchaseCreate(BaseModel):
+    """A purchase from a vendor outside the supplier sync, typed in by hand. Saved as a received order."""
+    vendor: ShortText
+    purchased_on: date
+    reference: ShortText | None = Field(None, description="The vendor's bill number, if there is one")
+    lines: list[PurchaseLine] = Field(min_length=1)

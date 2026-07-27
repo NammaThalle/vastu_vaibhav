@@ -69,8 +69,12 @@ class OrderSource(StrEnum):
 
 
 class OrderLineKind(StrEnum):
+    """What a line of a supplier order is. Only products are stock; the rest is money on the
+    order, and its kind says whether it changes what the products cost."""
     PRODUCT = "product"   # a supplier product, counted as stock once matched
-    EXTRA = "extra"       # delivery charge, wallet credit and the like: money only
+    DISCOUNT = "discount" # lowers the cost of the order's products ("10% on your order")
+    CHARGE = "charge"     # raises it (delivery and other fees)
+    PAYMENT = "payment"   # how the order was paid (eWallet, an advance): no effect on cost
 
 
 class DeliveryKind(StrEnum):
@@ -81,4 +85,5 @@ class DeliveryKind(StrEnum):
 class AdjustmentKind(StrEnum):
     COUNT = "count"     # sets the stock to an exact number on a date
     ADD = "add"
-    REMOVE = "remove"
+    REMOVE = "remove"   # a gift, a breakage, a sample
+    HOME = "home"       # taken for use at home: leaves stock, valued at cost, never a sale

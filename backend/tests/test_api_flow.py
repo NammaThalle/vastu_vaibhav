@@ -181,3 +181,30 @@ async def test_merge_duplicate_clients(api):
 
     self_merge = await api.post(f"/api/v1/clients/{keeper['id']}/merge", json={"into_client_id": keeper["id"]})
     assert self_merge.status_code == 400
+
+
+async def test_where_a_remedy_was_used(api):
+    door = await catalog_item(api, "Door Blocker", 5)
+    asha = (await new_client(api))["properties"][0]["id"]
+    ravi = (await new_client(api, name="Ravi Kamat", label="Shop, Margao"))["properties"][0]["id"]
+
+    async def charge(pid, day, quantity, note):
+        return (await api.post(f"/api/v1/properties/{pid}/charges", json={
+            "charge_date": day, "lines": [{"catalog_item_id": door["id"], "quantity": quantity, "note": note}]})).json()[0]
+
+    await charge(asha, "2026-10-02", 2, "Main gate")
+    await charge(ravi, "2026-11-05", 1, "Shutter")
+    wrong = await charge(ravi, "2026-11-06", 4, None)
+    await api.post(f"/api/v1/charges/{wrong['id']}/void", json={"reason": "Entered twice"})
+
+    usage = (await api.get(f"/api/v1/catalog/{door['id']}/usage")).json()
+    assert usage["item"]["name"] == "Door Blocker" and usage["item"]["in_use"] is True
+    assert (usage["total_quantity"], usage["property_count"]) == (3, 2)  # the voided line does not count
+    assert [(u["client_name"], u["property_label"], u["charge_date"], u["quantity"], u["note"], u["voided"])
+            for u in usage["uses"]] == [
+        ("Ravi Kamat", "Shop, Margao", "2026-11-06", 4, None, True),
+        ("Ravi Kamat", "Shop, Margao", "2026-11-05", 1, "Shutter", False),
+        ("Asha Naik", "Flat 4, Panjim", "2026-10-02", 2, "Main gate", False),
+    ]
+    unused = await catalog_item(api, "Toilet Blocker", 5)
+    assert (await api.get(f"/api/v1/catalog/{unused['id']}/usage")).json()["uses"] == []

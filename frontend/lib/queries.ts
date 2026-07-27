@@ -14,6 +14,8 @@ export const keys = {
     client: (id: string) => ["client", id] as const,
     property: (id: string) => ["property", id] as const,
     catalog: (all = false) => ["catalog", all] as const,
+    catalogGroups: ["catalog-groups"] as const,
+    itemUsage: (id: string) => ["catalog-usage", id] as const,
     users: ["users"] as const,
     stock: ["stock"] as const,
     supplierOrders: ["supplier-orders"] as const,
@@ -40,13 +42,29 @@ export const useProperty = (id: string) =>
         enabled: Boolean(id),
     })
 
+export const useCatalogGroups = () =>
+    useQuery({ queryKey: keys.catalogGroups, queryFn: () => unwrap(api.GET("/api/v1/catalog/groups")) })
+
 export const useCatalog = (includeInactive = false) =>
     useQuery({
         queryKey: keys.catalog(includeInactive),
         queryFn: () => unwrap(api.GET("/api/v1/catalog", { params: { query: { include_inactive: includeInactive } } })),
     })
 
-export const useStock = () => useQuery({ queryKey: keys.stock, queryFn: () => unwrap(api.GET("/api/v1/stock")) })
+export const useItemUsage = (id: string) =>
+    useQuery({
+        queryKey: keys.itemUsage(id),
+        queryFn: () => unwrap(api.GET("/api/v1/catalog/{item_id}/usage", { params: { path: { item_id: id } } })),
+        enabled: Boolean(id),
+    })
+
+// While a supplier sync runs, check every 2 seconds so its progress bar moves and new orders show up.
+export const useStock = () =>
+    useQuery({
+        queryKey: keys.stock,
+        queryFn: () => unwrap(api.GET("/api/v1/stock")),
+        refetchInterval: (query) => (query.state.data?.sync.running ? 2000 : false),
+    })
 
 export const useSupplierOrders = () =>
     useQuery({ queryKey: keys.supplierOrders, queryFn: () => unwrap(api.GET("/api/v1/supplier/orders")) })

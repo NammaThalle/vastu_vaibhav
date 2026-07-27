@@ -2,15 +2,19 @@
 
 Nothing here guesses. Every product line must satisfy quantity x price = amount, and the
 lines must add up to the order total; anything else raises OrderReadError, so a changed
-page layout fails loudly instead of producing wrong stock.
+page layout fails loudly instead of producing wrong stock. Amounts are read exactly, paise
+included (discounts often have them), and checked exactly; whole_rupees() rounds them only
+when they are saved.
 """
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from bs4 import BeautifulSoup
 
-ORDER_REF = re.compile(r"\b(S\d{4,})\b")
+# Sales order numbers: S08284, and other series such as GMC00012.
+ORDER_REF = re.compile(r"\b([A-Z]{1,4}\d{5,})\b")
 DELIVERY_REF = re.compile(r"\b(WH/(?:OUT|IN)/\d+)\b")
 SHOP_LINK = re.compile(r"/shop/([a-z0-9\-]+?)-(\d+)(?:[/?#].*)?$")
 SIZE = re.compile(r"(\d+)\s*ml\b", re.I)
@@ -28,8 +32,8 @@ class OrderReadError(ValueError):
 class ParsedLine:
     description: str
     quantity: int
-    unit_price: int
-    amount: int
+    unit_price: Decimal
+    amount: Decimal
     product_ref: str | None = None   # supplier product number, or None for extras
 
     @property
@@ -61,7 +65,7 @@ class ParsedDelivery:
 class ParsedOrder:
     reference: str
     order_date: date
-    total: int
+    total: Decimal
     lines: list[ParsedLine]
     deliveries: list[ParsedDelivery] = field(default_factory=list)
     external_id: str | None = None
@@ -82,14 +86,22 @@ class ParsedOrder:
 
 # Small helpers
 
-def rupees(text: str) -> int:
-    """'₹ 2,580', '-9,440', '645.00' -> whole rupees. Paise are refused, not rounded."""
-    cleaned = text.replace("﻿", "").replace("​", "").replace("\xa0", " ").replace("₹", "")
+def rupees(text: str) -> Decimal:
+    """'₹ 2,580', '-9,440', '₹ -\ufeff1,234.50' -> the exact amount, paise kept."""
+    cleaned = text.replace("\ufeff", "").replace("\u200b", "").replace("\xa0", " ").replace("₹", "")
     cleaned = cleaned.replace(",", "").replace(" ", "")
-    value = float(cleaned)
-    if value != int(value):
-        raise OrderReadError(f"Amount {text!r} has paise")
-    return int(value)
+    try:
+        value = Decimal(cleaned)
+    except InvalidOperation:
+        raise OrderReadError(f"Amount {text!r} is not a number") from None
+    if value != value.quantize(Decimal("0.01")):
+        raise OrderReadError(f"Amount {text!r} has more than two decimal places")
+    return value
+
+
+def whole_rupees(value: Decimal) -> int:
+    """Stored amounts are whole rupees; paise round half up."""
+    return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def quantity(text: str) -> int:

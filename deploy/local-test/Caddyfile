@@ -1,0 +1,14 @@
+# Stands in for the central homelab Caddy (deploy/caddy/vastu.caddy), without HTTPS.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}

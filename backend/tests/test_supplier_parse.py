@@ -90,6 +90,34 @@ def test_rupees(text, value):
     assert rupees(text) == value
 
 
-def test_rupees_refuses_paise():
+def test_rupees_keeps_paise_and_rounds_only_when_saved():
+    from decimal import Decimal
+    from app.services.supplier.parse import whole_rupees
+    assert rupees("₹ -\ufeff1,234.50") == Decimal("-1234.50")
+    assert (whole_rupees(Decimal("-1234.50")), whole_rupees(Decimal("1997.80")), whole_rupees(Decimal("10.49"))) == (-1235, 1998, 10)
     with pytest.raises(OrderReadError):
-        rupees("645.50")
+        rupees("645.505")
+
+
+def test_other_order_series_and_orders_with_nothing_to_ship():
+    from datetime import date
+    from decimal import Decimal
+    from app.services.supplier.parse import ORDER_REF, ParsedLine, ParsedOrder
+    from app.services.supplier.store import status_of
+    assert ORDER_REF.search("Sales Order - GMC00012").group(1) == "GMC00012"
+    assert ORDER_REF.search("Sales Order - S08284").group(1) == "S08284"
+    course = ParsedOrder(reference="GMC00012", order_date=date(2025, 11, 10), total=Decimal("500"),
+                         lines=[ParsedLine("A course", 1, Decimal("500"), Decimal("500"))])
+    assert status_of(course) == ("received", date(2025, 11, 10))
+
+
+def test_a_cancelled_delivery_does_not_hold_the_order_back():
+    from datetime import date
+    from decimal import Decimal
+    from app.services.supplier.parse import ParsedDelivery, ParsedLine, ParsedOrder
+    from app.services.supplier.store import status_of
+    order = ParsedOrder(reference="S00300", order_date=date(2026, 3, 10), total=Decimal("600"),
+                        lines=[ParsedLine("Door Blocker 5ml", 1, Decimal("600"), Decimal("600"), product_ref="12")],
+                        deliveries=[ParsedDelivery("WH/OUT/01483", "Shipped", date(2026, 11, 2)),
+                                    ParsedDelivery("WH/OUT/01480", "Cancelled", None)])
+    assert status_of(order) == ("received", date(2026, 11, 2))

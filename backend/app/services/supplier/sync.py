@@ -1,8 +1,10 @@
 """One supplier sync: sign in, list orders, read new and unfinished ones, save them."""
+import logging
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import make_url, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -13,6 +15,32 @@ from app.services.supplier.parse import OrderReadError, parse_order_list, parse_
 from app.services.supplier.store import DuplicateOrder, get_supplier, save_order
 
 STALE_AFTER = timedelta(minutes=15)
+logger = logging.getLogger(__name__)
+
+
+def problem_folder() -> Path | None:
+    """supplier-problems/ next to the database, which is private to the server."""
+    database = make_url(settings.DATABASE_URL).database
+    return Path(database).parent / "supplier-problems" if database and database != ":memory:" else None
+
+
+def keep_problem_page(external_id: str, page: str) -> None:
+    """Keep an order page that could not be read, so the reader can be fixed against it.
+    Only the latest copy per order is kept; it is deleted once the order reads correctly."""
+    folder = problem_folder()
+    if folder is None:
+        return
+    try:
+        folder.mkdir(exist_ok=True)
+        (folder / f"order-{external_id}.html").write_text(page, encoding="utf-8")
+    except OSError as error:
+        logger.warning("Could not keep the unreadable order page %s: %s", external_id, error)
+
+
+def forget_problem_page(external_id: str) -> None:
+    folder = problem_folder()
+    if folder is not None:
+        (folder / f"order-{external_id}.html").unlink(missing_ok=True)
 
 
 def redact(text: str) -> str:
@@ -41,7 +69,7 @@ async def start_run(db: AsyncSession) -> SyncRun:
         if now() - started < STALE_AFTER:
             raise SyncBusy("A supplier sync is already running")
         running.finished_at, running.ok, running.message = now(), False, "Stopped without finishing"
-    run = SyncRun(started_at=now(), orders_added=0, orders_updated=0)
+    run = SyncRun(started_at=now(), orders_added=0, orders_updated=0, orders_read=0)
     db.add(run)
     await db.commit()
     return run
@@ -59,16 +87,19 @@ async def run_sync(db: AsyncSession, run: SyncRun, client: PortalClient | None =
             supplier = await get_supplier(db)
             known = {o.external_id: o for o in await db.scalars(
                 select(SupplierOrder).where(SupplierOrder.supplier_id == supplier.id, SupplierOrder.external_id.is_not(None)))}
-            for external_id in sorted(links, key=int):
-                existing = known.get(external_id)
-                if existing is not None and existing.status != SupplierOrderStatus.ON_THE_WAY:
-                    continue
+            to_read = [external_id for external_id in sorted(links, key=int)
+                       if external_id not in known or known[external_id].status == SupplierOrderStatus.ON_THE_WAY]
+            run.orders_to_read = len(to_read)
+            await db.commit()
+            for external_id in to_read:
+                page = await portal.order_page(links[external_id])
                 try:
-                    parsed = parse_order_page(await portal.order_page(links[external_id]))
+                    parsed = parse_order_page(page)
                     if parsed.external_id is None:
                         parsed.external_id = external_id
                     _, created = await save_order(db, parsed, OrderSource.SYNC)
                     await db.commit()
+                    forget_problem_page(external_id)
                     if created:
                         run.orders_added += 1
                     else:
@@ -78,7 +109,10 @@ async def run_sync(db: AsyncSession, run: SyncRun, client: PortalClient | None =
                     already_pasted += 1
                 except OrderReadError as error:
                     # Raised before anything is written, so there is nothing to undo.
-                    problems.append(str(error))
+                    problems.append(f"order {external_id}: {error}")
+                    keep_problem_page(external_id, page)
+                run.orders_read += 1
+                await db.commit()
         run.ok = not problems
         summary = f"{run.orders_added} new, {run.orders_updated} checked" + (
             f", {already_pasted} already pasted" if already_pasted else "")

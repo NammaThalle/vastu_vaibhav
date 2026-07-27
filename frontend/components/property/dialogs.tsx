@@ -16,9 +16,9 @@ import { cn } from "@/lib/utils"
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
 
 const VISIT_PURPOSES = ["Site inspection", "Remedies installation", "Follow-up visit", "Plan discussion"]
-const DISCOUNTS = ["BNI Member Discount", "BBB Member Discount", "Special Discount"]
+export const DISCOUNTS = ["BNI Member Discount", "BBB Member Discount", "Special Discount"]
 
-function Chips({ options, value, onPick }: { options: string[]; value: string; onPick: (v: string) => void }) {
+export function Chips({ options, value, onPick }: { options: string[]; value: string; onPick: (v: string) => void }) {
     return (
         <div className="flex flex-wrap gap-2">
             {options.map((option) => (
