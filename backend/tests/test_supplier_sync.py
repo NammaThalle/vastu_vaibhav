@@ -133,3 +133,29 @@ async def test_only_one_sync_at_a_time(db):
     await start_run(db)  # a run stuck for an hour no longer blocks
     await db.refresh(stuck)
     assert stuck.ok is False and stuck.finished_at is not None
+
+
+async def test_a_return_that_was_checked_is_not_flagged_again(db):
+    from datetime import date
+    from decimal import Decimal
+
+    from app.models.enums import OrderSource
+    from app.services.supplier.parse import ParsedDelivery, ParsedLine, ParsedOrder
+    from app.services.supplier.store import save_order
+
+    def order(*deliveries):
+        return ParsedOrder(reference="S00500", order_date=date(2026, 11, 20), total=Decimal("600"),
+                           lines=[ParsedLine("Toilet Blocker 5ml", 1, Decimal("600"), Decimal("600"), product_ref="36")],
+                           deliveries=[ParsedDelivery(n, s, date(2026, 11, 22)) for n, s in deliveries])
+
+    first = ("WH/OUT/00500", "Waiting")
+    saved, _ = await save_order(db, order(first, ("WH/IN/00001", "Done")), OrderSource.SYNC)
+    assert "WH/IN/00001" in saved.needs_review
+
+    saved.needs_review = None   # the user marks it checked
+    await db.commit()
+    again, _ = await save_order(db, order(first, ("WH/IN/00001", "Done")), OrderSource.SYNC)
+    assert again.needs_review is None   # the same return, seen again on the next sync
+
+    newer, _ = await save_order(db, order(first, ("WH/IN/00001", "Done"), ("WH/IN/00002", "Done")), OrderSource.SYNC)
+    assert "WH/IN/00002" in newer.needs_review and "WH/IN/00001" not in newer.needs_review

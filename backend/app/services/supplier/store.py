@@ -53,8 +53,9 @@ def status_of(parsed: ParsedOrder) -> tuple[SupplierOrderStatus, date | None]:
     return SupplierOrderStatus.ON_THE_WAY, None
 
 
-def review_note(parsed: ParsedOrder) -> str | None:
-    returns = [d.number for d in parsed.deliveries if d.is_return]
+def review_note(parsed: ParsedOrder, known: set[str] = frozenset()) -> str | None:
+    """Something to check on a return the order did not have before (known: deliveries already saved)."""
+    returns = [d.number for d in parsed.deliveries if d.is_return and d.number not in known]
     if returns:
         return (f"Has a return ({', '.join(returns)}). The order page does not say which items went back: "
                 "correct the quantity of any line that was returned.")
@@ -102,9 +103,11 @@ async def save_order(db: AsyncSession, parsed: ParsedOrder, source: OrderSource)
         if source != OrderSource.SYNC:
             raise DuplicateOrder(f"{parsed.reference} is already saved")
         if order.status == SupplierOrderStatus.ON_THE_WAY:
+            known = {d.delivery_no for d in order.deliveries}
             await _sync_deliveries(db, supplier, order, parsed)
             order.status, order.received_on = status_of(parsed)
-            order.needs_review = order.needs_review or review_note(parsed)
+            # Only a return seen for the first time asks for a check: one already checked stays checked.
+            order.needs_review = order.needs_review or review_note(parsed, known)
         return order, False
 
     numbers = [d.number for d in parsed.deliveries]
