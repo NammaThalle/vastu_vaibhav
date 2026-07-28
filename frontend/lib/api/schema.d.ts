@@ -1303,6 +1303,8 @@ export interface components {
             collected_this_month: number;
             /** Dues */
             dues: components["schemas"]["DueItem"][];
+            /** Earned This Month */
+            earned_this_month: number;
             /** Low Stock */
             low_stock: components["schemas"]["LowStockItem"][];
             /** Outstanding Total */

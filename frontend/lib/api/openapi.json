@@ -1148,6 +1148,10 @@
             "title": "Dues",
             "type": "array"
           },
+          "earned_this_month": {
+            "title": "Earned This Month",
+            "type": "integer"
+          },
           "low_stock": {
             "items": {
               "$ref": "#/components/schemas/LowStockItem"
@@ -1185,6 +1189,7 @@
         "required": [
           "outstanding_total",
           "collected_this_month",
+          "earned_this_month",
           "dues",
           "upcoming_visits",
           "low_stock",

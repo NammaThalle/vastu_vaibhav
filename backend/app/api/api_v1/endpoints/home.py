@@ -5,6 +5,7 @@ from app.api.deps import DB
 from app.models import CatalogItem, Client, Payment, Property, SyncRun, Visit
 from app.models.enums import VisitStatus
 from app.schemas.home import DueItem, HomeSummary, LowStockItem, UpcomingVisit
+from app.services import reports
 from app.services.ledger import summaries_for, today
 from app.services.stock import stock_levels
 
@@ -42,6 +43,8 @@ async def home(db: DB) -> HomeSummary:
         select(func.coalesce(func.sum(Payment.amount), 0))
         .where(Payment.voided_at.is_(None), Payment.paid_on >= day.replace(day=1)))
 
+    earned = (await reports.earnings(db, day.replace(day=1), day)).totals["earned"]
+
     # Stock warnings only make sense once a count exists; before that every remedy reads zero.
     levels = await stock_levels(db)
     counted = any(level.counted_on for level in levels.values())
@@ -58,6 +61,7 @@ async def home(db: DB) -> HomeSummary:
     return HomeSummary(
         outstanding_total=sum(d.balance for d in dues),
         collected_this_month=collected,
+        earned_this_month=earned,
         dues=dues,
         upcoming_visits=upcoming,
         low_stock=low,
