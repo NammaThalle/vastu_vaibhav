@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block heading %}{{ report.title | upper }}{% endblock %}
+{% block footer %}Prepared {{ today | long_date }}. Amounts in Indian rupees.{% endblock %}
+{% block style %}
+  {% if report.columns | length > 6 %}@page { size: A4 landscape; }{% endif %}
+  table.data { width: 100%; border-collapse: collapse; margin-top: 3mm; font-size: 8.6pt; }
+  table.data th { background: {{ biz.color }}; color: #fff; text-align: left; padding: 1.8mm 2mm; font-size: 8pt;
+                  letter-spacing: 0.4pt; text-transform: uppercase; }
+  table.data th.num, table.data td.num { text-align: right; }
+  table.data td { padding: 1.3mm 2mm; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  table.data thead { display: table-header-group; }
+  table.data tr { page-break-inside: avoid; }
+  table.data tbody tr:nth-child(even) td { background: #f8fafc; }
+  table.data tr.total td { font-weight: 700; border-top: 1.5px solid #334155; background: #f1f5fb; }
+  .period { margin: 4mm 0 0; font-size: 9.5pt; color: #475569; }
+  .notes { margin-top: 4mm; font-size: 8pt; color: #64748b; line-height: 1.5; }
+{% endblock %}
+{% block body %}
+<div class="period"><b>{{ report.start | long_date }}</b> to <b>{{ report.end | long_date }}</b></div>
+<table class="data">
+  <thead><tr>{% for c in report.columns %}<th{% if c.kind in ("money", "int") %} class="num"{% endif %}>{{ c.label }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in report.rows %}
+  <tr>{% for c in report.columns %}
+    {%- set v = row.get(c.key) -%}
+    <td{% if c.kind in ("money", "int") %} class="num"{% endif %}>
+      {%- if v is none or v == "" %}{% elif c.kind == "money" %}{{ v | rupees }}{% elif c.kind == "date" %}{{ v | long_date }}{% else %}{{ v }}{% endif -%}
+    </td>{% endfor %}</tr>
+  {% else %}
+  <tr><td colspan="{{ report.columns | length }}" class="muted">Nothing in this period.</td></tr>
+  {% endfor %}
+  {% if report.totals %}
+  <tr class="total">{% for c in report.columns %}
+    {%- set t = report.totals.get(c.key) -%}
+    <td{% if c.kind in ("money", "int") %} class="num"{% endif %}>
+      {%- if loop.first %}Total{% elif t is none %}{% elif c.kind == "money" %}{{ t | rupees }}{% else %}{{ t }}{% endif -%}
+    </td>{% endfor %}</tr>
+  {% endif %}
+  </tbody>
+</table>
+{% if report.notes %}<div class="notes">{% for n in report.notes %}<div>{{ n }}</div>{% endfor %}</div>{% endif %}
+{% endblock %}
