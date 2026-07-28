@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { AlertTriangle, CalendarDays, MessageCircle, PackageOpen, Phone, Plus } from "lucide-react"
+import { AlertTriangle, BarChart3, CalendarDays, MessageCircle, PackageOpen, Phone, Plus } from "lucide-react"
 
 import { Empty, ErrorMessage, Loading, PageHeader, Section } from "@/components/common"
 import { Button } from "@/components/ui/button"
@@ -44,6 +44,10 @@ export default function HomePage() {
                     </Button>
                 }
             />
+
+            <Link href="/reports" className="press mb-3 inline-flex items-center gap-1.5 text-sm text-primary underline-offset-2 hover:underline">
+                <BarChart3 className="h-4 w-4" /> Reports for the year, month and your accountant
+            </Link>
 
             <div className="mb-6 grid grid-cols-2 gap-3">
                 <div className="glass-card animate-pop-in relative overflow-hidden p-4">

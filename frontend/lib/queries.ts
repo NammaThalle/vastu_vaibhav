@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { api, unwrap } from "@/lib/api/client"
+import { api, unwrap, type Report } from "@/lib/api/client"
 import { reminderMessage } from "@/lib/documents"
 import { rupees } from "@/lib/format"
 
@@ -15,6 +15,7 @@ export const keys = {
     property: (id: string) => ["property", id] as const,
     catalog: (all = false) => ["catalog", all] as const,
     catalogGroups: ["catalog-groups"] as const,
+    report: (name: string, from: string, to: string) => ["report", name, from, to] as const,
     itemUsage: (id: string) => ["catalog-usage", id] as const,
     users: ["users"] as const,
     stock: ["stock"] as const,
@@ -40,6 +41,13 @@ export const useProperty = (id: string) =>
         queryKey: keys.property(id),
         queryFn: () => unwrap(api.GET("/api/v1/properties/{property_id}", { params: { path: { property_id: id } } })),
         enabled: Boolean(id),
+    })
+
+export const useReport = (name: string, from: string, to: string) =>
+    useQuery({
+        queryKey: keys.report(name, from, to),
+        // The route can also answer with a PDF or CSV, which hides the JSON type from the generated client.
+        queryFn: () => unwrap(api.GET("/api/v1/reports/{name}", { params: { path: { name }, query: { from, to } } })) as Promise<Report>,
     })
 
 export const useCatalogGroups = () =>

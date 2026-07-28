@@ -1,8 +1,10 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
+import { ChevronRight } from "lucide-react"
 import { useTheme } from "next-themes"
 
 import { Field, PageHeader, Section } from "@/components/common"
@@ -78,6 +80,12 @@ export default function SettingsPage() {
     return (
         <>
             <PageHeader title="Settings" subtitle={`Signed in as ${me.data.email}`} />
+            <Section title="Reports">
+                <Link href="/reports" className="press glass-card flex items-center justify-between p-3 text-sm">
+                    <span>Sales, receipts, dues, purchases, earnings and stock, for a financial year or a month</span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
+            </Section>
             <Section title="Appearance">
                 <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1">
                     {["light", "dark", "system"].map((t) => (
