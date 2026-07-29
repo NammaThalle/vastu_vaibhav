@@ -30,7 +30,7 @@ const GROUPS: { title: string | null; items: Item[] }[] = [
         title: "Stock and purchases",
         items: [
             { name: "purchases", label: "Purchases", icon: PackageCheck, about: "What was bought from vendors, by order date." },
-            { name: "earnings", label: "Earnings", icon: TrendingUp, about: "What the remedies sold earned, month by month." },
+            { name: "earnings", label: "Profit", icon: TrendingUp, about: "Profit on the remedies sold, month by month: what they sold for, less what they cost." },
             { name: "stock", label: "Stock", icon: Boxes, about: "Opening, received, sold, used at home and closing stock, valued at average cost." },
             { name: "home_use", label: "Used at home", icon: Home, about: "Remedies taken for your own use, valued at cost." },
         ],

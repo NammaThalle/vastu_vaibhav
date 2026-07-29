@@ -1,5 +1,7 @@
 "use client"
 
+import { Coins, Hourglass, TrendingUp, Wallet, type LucideIcon } from "lucide-react"
+
 import { ErrorMessage, Loading, Section } from "@/components/common"
 import { ExportMenu } from "@/components/reports/ExportMenu"
 import { MonthlyChart } from "@/components/reports/MonthlyChart"
@@ -8,24 +10,36 @@ import { rupees, shortDate } from "@/lib/format"
 import { useReport } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
-function Figure({ label, value, caption, tone }: { label: string; value: number; caption?: string; tone: "primary" | "emerald" | "rose" | "amber" }) {
-    const glow = { primary: "bg-violet-400/25", emerald: "bg-emerald-400/25", rose: "bg-rose-400/25", amber: "bg-amber-400/25" }[tone]
+const METHOD_NAMES: Record<string, string> = { cash: "Cash", upi: "UPI", "bank transfer": "Bank transfer", cheque: "Cheque" }
+
+const TONES = {
+    sales: "bg-violet-500/20 text-violet-600 dark:text-violet-300",
+    received: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300",
+    pending: "bg-rose-500/20 text-rose-600 dark:text-rose-300",
+    profit: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
+}
+
+function Figure({ icon: Icon, label, value, lines, tone }: { icon: LucideIcon; label: string; value: number; lines: string[]; tone: keyof typeof TONES }) {
     return (
-        <div className="glass-card relative overflow-hidden p-4">
-            <div aria-hidden className={cn("absolute -right-6 -top-6 h-20 w-20 rounded-full blur-2xl", glow)} />
-            <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</div>
-            <div className="mt-1 text-2xl font-bold tabular-nums sm:text-3xl">{rupees(value)}</div>
-            {caption && <div className="mt-1 text-xs text-muted-foreground">{caption}</div>}
+        <div className="glass-card p-4">
+            <div className="flex h-9 items-center gap-2.5">
+                <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-xl", TONES[tone])}><Icon className="h-4 w-4" /></span>
+                <span className="text-[13px] font-medium leading-tight text-muted-foreground">{label}</span>
+            </div>
+            <div className="mt-3 text-2xl font-bold tabular-nums tracking-tight sm:text-[1.7rem]">{rupees(value)}</div>
+            <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+                {lines.map((line) => <div key={line}>{line}</div>)}
+            </div>
         </div>
     )
 }
 
 function Small({ label, value, hint }: { label: string; value: number; hint: string }) {
     return (
-        <div className="min-w-0 rounded-2xl border border-white/70 bg-white/40 px-3 py-2.5 sm:px-4 sm:py-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
+        <div className="min-w-0 px-3 py-3 sm:px-5">
             <div className="truncate text-xs text-muted-foreground">{label}</div>
-            <div className="text-base font-semibold tabular-nums sm:text-lg">{rupees(value)}</div>
-            <div className="hidden text-[11px] text-muted-foreground sm:block">{hint}</div>
+            <div className="mt-0.5 text-base font-semibold tabular-nums sm:text-lg">{rupees(value)}</div>
+            <div className="mt-0.5 hidden text-[11px] text-muted-foreground sm:block">{hint}</div>
         </div>
     )
 }
@@ -40,21 +54,23 @@ export function Overview({ from, to }: { from: string; to: string }) {
 
     const at = new Map(summary.data.rows.map((r) => [String(r.key), Number(r.amount)]))
     const get = (key: string) => at.get(key) ?? 0
-    const methods = ["cash", "upi", "bank transfer"].map((m) => [m, get(`collected_${m}`)] as const).filter(([, v]) => v > 0)
+    const methods = ["cash", "upi", "bank transfer", "cheque"].map((m) => [m, get(`collected_${m}`)] as const).filter(([, v]) => v > 0)
 
     return (
         <>
             <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <Figure label="Net sales" tone="primary" value={get("net_sales")}
-                    caption={`Goods ${rupees(get("goods"))} · services ${rupees(get("services"))}`} />
-                <Figure label="Collected" tone="emerald" value={get("collected")}
-                    caption={methods.map(([m, v]) => `${m} ${rupees(v)}`).join(" · ") || "Nothing collected"} />
-                <Figure label="Still to collect" tone="rose" value={get("dues")} caption={`As at ${shortDate(to)}`} />
-                <Figure label="Earned on remedies" tone="amber" value={get("earned")} caption="Price less cost, before discounts" />
+                <Figure icon={TrendingUp} tone="sales" label="Sales" value={get("net_sales")}
+                    lines={[`Goods ${rupees(get("goods"))}`, `Services ${rupees(get("services"))}`, `After ${rupees(-get("discounts"))} of discounts`]} />
+                <Figure icon={Wallet} tone="received" label="Money received" value={get("collected")}
+                    lines={methods.length ? methods.map(([m, v]) => `${METHOD_NAMES[m] ?? m} ${rupees(v)}`) : ["Nothing received"]} />
+                <Figure icon={Hourglass} tone="pending" label="Money pending" value={get("dues")}
+                    lines={["Not yet paid by clients", `As at ${shortDate(to)}`]} />
+                <Figure icon={Coins} tone="profit" label="Profit on remedies" value={get("earned")}
+                    lines={["What remedies sold for,", "less what they cost"]} />
             </div>
-            <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
-                <Small label="Purchases" value={get("purchases")} hint="Bought from vendors, net of discounts" />
-                <Small label="Stock in hand" value={get("stock_value")} hint="Closing stock at average cost" />
+            <div className="glass-card mb-6 grid grid-cols-3 divide-x divide-amber-900/10 dark:divide-white/10">
+                <Small label="Purchases" value={get("purchases")} hint="Bought from vendors" />
+                <Small label="Stock in hand" value={get("stock_value")} hint="At average cost" />
                 <Small label="Used at home" value={get("home_use")} hint="Taken for own use, at cost" />
             </div>
 

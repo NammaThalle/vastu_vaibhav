@@ -11,6 +11,7 @@ function cell(column: Column, value: unknown): string {
     if (value === null || value === undefined || value === "") return ""
     if (column.kind === "money") return rupees(Number(value))
     if (column.kind === "date") return shortDate(String(value))
+    if (column.kind === "month") return new Date(Number(String(value).slice(0, 4)), Number(String(value).slice(5, 7)) - 1, 1).toLocaleDateString("en-IN", { month: "short", year: "numeric" })
     return String(value)
 }
 

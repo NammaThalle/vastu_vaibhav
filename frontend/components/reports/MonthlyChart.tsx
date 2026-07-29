@@ -16,8 +16,8 @@ export function MonthlyChart({ rows }: { rows: Row[] }) {
     return (
         <div>
             <div className="mb-3 flex items-center gap-4 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" /> Net sales</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Collected</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-primary" /> Sales</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Money received</span>
             </div>
             <div className="flex gap-2">
                 <div className="flex h-40 flex-col justify-between pb-0 text-right text-[10px] tabular-nums text-muted-foreground">
@@ -30,7 +30,7 @@ export function MonthlyChart({ rows }: { rows: Row[] }) {
                     <div className="relative flex h-40 items-end gap-1.5">
                         {rows.map((r) => (
                             <div key={r.month} className="flex h-full flex-1 items-end justify-center gap-0.5"
-                                title={`${monthName(r.month)}: sales ${rupees(r.net)}, collected ${rupees(r.collected)}`}>
+                                title={`${monthName(r.month)}: sales ${rupees(r.net)}, money received ${rupees(r.collected)}`}>
                                 <div className="w-full max-w-4 rounded-t bg-primary" style={{ height: `${(Math.max(r.net, 0) / top) * 100}%` }} />
                                 <div className="w-full max-w-4 rounded-t bg-emerald-500" style={{ height: `${(r.collected / top) * 100}%` }} />
                             </div>
