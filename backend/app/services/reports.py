@@ -27,7 +27,7 @@ from app.services.stock import (
 class Column:
     key: str
     label: str
-    kind: str = "text"   # text, date, money or int
+    kind: str = "text"   # text, date, month (YYYY-MM), money or int
 
 
 @dataclass
@@ -210,13 +210,13 @@ async def earnings(db: AsyncSession, start: date, end: date) -> Report:
             row["earned"] += charge.amount - cost * charge.quantity
     out = sorted(groups.values(), key=lambda r: (r["month"], r["remedy"]))
     return Report(
-        "earnings", "Earnings on remedies", start, end,
-        [Column("month", "Month"), Column("remedy", "Remedy"), Column("quantity", "Sold", "int"),
-         Column("sales", "Sales", "money"), Column("cost", "Cost", "money"), Column("earned", "Earned", "money"),
+        "earnings", "Profit on remedies", start, end,
+        [Column("month", "Month", "month"), Column("remedy", "Remedy"), Column("quantity", "Sold", "int"),
+         Column("sales", "Sales", "money"), Column("cost", "Cost", "money"), Column("earned", "Profit", "money"),
          Column("no_cost", "Sold with no cost known", "int")],
         out, _totals(out, "quantity", "sales", "cost", "earned", "no_cost"),
         ["Cost is the cost in the latest purchase on or before each sale. Discounts on the bill are not taken off here.",
-         "Pieces sold before any purchase is recorded have no cost and are left out of earned."])
+         "Pieces sold before any purchase is recorded have no cost and are left out of profit."])
 
 
 # Home use
@@ -298,17 +298,17 @@ async def summary(db: AsyncSession, start: date, end: date) -> Report:
     rows = [{"key": "goods", "label": "Sales of goods (remedies)", "amount": goods},
             {"key": "services", "label": "Sales of services", "amount": services},
             {"key": "discounts", "label": "Discounts", "amount": discounts},
-            {"key": "net_sales", "label": "Net sales", "amount": goods + services + discounts}]
-    rows += [{"key": f"collected_{method}", "label": f"Collected by {method}", "amount": by_method[method]}
+            {"key": "net_sales", "label": "Sales after discounts", "amount": goods + services + discounts}]
+    rows += [{"key": f"collected_{method}", "label": f"Received by {method}", "amount": by_method[method]}
              for method in (m.value.replace("_", " ") for m in PaymentMethod) if by_method[method]]
-    rows += [{"key": "collected", "label": "Total collected", "amount": receipt.totals["amount"]},
-             {"key": "dues", "label": "Dues at the end", "amount": due.totals["due"]},
+    rows += [{"key": "collected", "label": "Money received", "amount": receipt.totals["amount"]},
+             {"key": "dues", "label": "Money pending at the end", "amount": due.totals["due"]},
              {"key": "purchases", "label": "Purchases, net", "amount": buy.totals["net"]},
-             {"key": "earned", "label": "Earned on remedies sold", "amount": earn.totals["earned"]},
+             {"key": "earned", "label": "Profit on remedies sold", "amount": earn.totals["earned"]},
              {"key": "home_use", "label": "Goods taken for own use, at cost", "amount": home.totals["cost"]},
              {"key": "stock_value", "label": "Closing stock, at average cost", "amount": stock.totals["value"]}]
     return Report("summary", "Summary", start, end, [Column("label", "Item"), Column("amount", "Amount", "money")],
-                  rows, {}, ["Sales count on the charge date and collections on the payment date."])
+                  rows, {}, ["Sales count on the date they were charged, and money received on the date it was paid."])
 
 
 def _months(start: date, end: date) -> list[str]:
@@ -336,9 +336,9 @@ async def monthly(db: AsyncSession, start: date, end: date) -> Report:
         table[r["month"]]["earned"] += r["earned"]
     rows = list(table.values())
     return Report("monthly", "Month by month", start, end,
-                  [Column("month", "Month"), Column("sales", "Sales", "money"), Column("discounts", "Discounts", "money"),
-                   Column("net", "Net sales", "money"), Column("collected", "Collected", "money"),
-                   Column("purchases", "Purchases", "money"), Column("earned", "Earned on remedies", "money")],
+                  [Column("month", "Month", "month"), Column("sales", "Sales", "money"), Column("discounts", "Discounts", "money"),
+                   Column("net", "Sales after discounts", "money"), Column("collected", "Money received", "money"),
+                   Column("purchases", "Purchases", "money"), Column("earned", "Profit on remedies", "money")],
                   rows, _totals(rows, "sales", "discounts", "net", "collected", "purchases", "earned"))
 
 

@@ -82,18 +82,18 @@ async def test_summary_and_month_by_month_agree(api):
     await known_month(api)
     summary = {r["label"]: r["amount"] for r in (await report(api, "summary"))["rows"]}
     assert summary["Sales of goods (remedies)"] == 3000 and summary["Sales of services"] == 2000
-    assert (summary["Discounts"], summary["Net sales"], summary["Total collected"], summary["Collected by upi"]) == (-500, 4500, 3000, 3000)
-    assert (summary["Dues at the end"], summary["Purchases, net"], summary["Earned on remedies sold"]) == (1500, 5100, 1800)
+    assert (summary["Discounts"], summary["Sales after discounts"], summary["Money received"], summary["Received by upi"]) == (-500, 4500, 3000, 3000)
+    assert (summary["Money pending at the end"], summary["Purchases, net"], summary["Profit on remedies sold"]) == (1500, 5100, 1800)
     assert (summary["Goods taken for own use, at cost"], summary["Closing stock, at average cost"]) == (600, 3000)
     # Net sales less collections is what is owed.
-    assert summary["Net sales"] - summary["Total collected"] == summary["Dues at the end"]
+    assert summary["Sales after discounts"] - summary["Money received"] == summary["Money pending at the end"]
     keys = {r["key"]: r["amount"] for r in (await report(api, "summary"))["rows"]}
     assert (keys["net_sales"], keys["collected"], keys["dues"], keys["earned"]) == (4500, 3000, 1500, 1800)
 
     monthly = await report(api, "monthly")
     november = next(r for r in monthly["rows"] if r["month"] == "2026-11")
     assert (november["net"], november["collected"], november["purchases"], november["earned"]) == (4500, 3000, 5100, 1800)
-    assert monthly["totals"]["net"] == summary["Net sales"] and len(monthly["rows"]) == 8   # April to November
+    assert monthly["totals"]["net"] == summary["Sales after discounts"] and len(monthly["rows"]) == 8   # April to November
 
 
 async def test_voided_lines_are_left_out_and_counted(api):
@@ -111,7 +111,9 @@ async def test_downloads_and_errors(api):
     lines = csv.text.lstrip("﻿").splitlines()
     assert lines[0] == "Date,Client,Property,Description,Where,Qty,Rate,Amount,Type"
     assert lines[-1].startswith("Total") and lines[-1].endswith(",4500,")
-    for name in ("summary", "sales", "dues", "stock"):
+    monthly = await api.get("/api/v1/reports/monthly?from=2026-10-01&to=2026-11-30&format=csv")
+    assert monthly.text.lstrip("\ufeff").splitlines()[1].startswith("Oct 2026,")
+    for name in ("summary", "monthly", "sales", "dues", "stock"):
         pdf = await api.get(f"/api/v1/reports/{name}?from=2026-04-01&to=2026-11-30&format=pdf")
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF"), name
     assert (await api.get("/api/v1/reports/nope")).status_code == 404

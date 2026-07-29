@@ -25,7 +25,7 @@
   <tr>{% for c in report.columns %}
     {%- set v = row.get(c.key) -%}
     <td{% if c.kind in ("money", "int") %} class="num"{% endif %}>
-      {%- if v is none or v == "" %}{% elif c.kind == "money" %}{{ v | rupees }}{% elif c.kind == "date" %}{{ v | long_date }}{% else %}{{ v }}{% endif -%}
+      {%- if v is none or v == "" %}{% elif c.kind == "money" %}{{ v | rupees }}{% elif c.kind == "date" %}{{ v | long_date }}{% elif c.kind == "month" %}{{ v | month_label }}{% else %}{{ v }}{% endif -%}
     </td>{% endfor %}</tr>
   {% else %}
   <tr><td colspan="{{ report.columns | length }}" class="muted">Nothing in this period.</td></tr>

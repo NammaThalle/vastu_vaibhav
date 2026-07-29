@@ -10,7 +10,7 @@ from fastapi.responses import Response
 
 from app.api.api_v1.endpoints.documents import pdf_response
 from app.api.deps import DB
-from app.documents.render import render_pdf
+from app.documents.render import month_label, render_pdf
 from app.schemas.reports import ReportOut
 from app.services.ledger import today
 from app.services.reports import REPORTS, Report, default_period
@@ -23,7 +23,8 @@ def _csv(report: Report) -> str:
     writer = csv.writer(out)
     writer.writerow([c.label for c in report.columns])
     for row in report.rows:
-        writer.writerow(["" if row.get(c.key) is None else row[c.key] for c in report.columns])
+        writer.writerow(["" if row.get(c.key) is None else month_label(row[c.key]) if c.kind == "month" else row[c.key]
+                         for c in report.columns])
     if report.totals:
         writer.writerow(["Total" if i == 0 else report.totals.get(c.key, "") for i, c in enumerate(report.columns)])
     return out.getvalue()
