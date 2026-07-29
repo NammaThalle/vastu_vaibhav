@@ -87,6 +87,8 @@ async def test_summary_and_month_by_month_agree(api):
     assert (summary["Goods taken for own use, at cost"], summary["Closing stock, at average cost"]) == (600, 3000)
     # Net sales less collections is what is owed.
     assert summary["Net sales"] - summary["Total collected"] == summary["Dues at the end"]
+    keys = {r["key"]: r["amount"] for r in (await report(api, "summary"))["rows"]}
+    assert (keys["net_sales"], keys["collected"], keys["dues"], keys["earned"]) == (4500, 3000, 1500, 1800)
 
     monthly = await report(api, "monthly")
     november = next(r for r in monthly["rows"] if r["month"] == "2026-11")

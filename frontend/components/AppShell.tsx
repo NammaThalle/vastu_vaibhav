@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
-import { BookOpen, Home, Settings, Users } from "lucide-react"
+import { BarChart3, BookOpen, Home, Settings, Users } from "lucide-react"
 
 import { ErrorMessage, Loading, Logo } from "@/components/common"
 import { api, unwrap } from "@/lib/api/client"
@@ -14,6 +14,7 @@ const NAV = [
     { href: "/", label: "Home", icon: Home },
     { href: "/clients", label: "Clients", icon: Users },
     { href: "/catalog", label: "Catalog", icon: BookOpen },
+    { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/settings", label: "Settings", icon: Settings },
 ]
 
@@ -105,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="fixed inset-x-0 bottom-0 z-30 px-4 md:hidden"
                 style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
             >
-                <div className="glass-bar mx-auto grid max-w-md grid-cols-4 gap-1 rounded-full border p-1.5 shadow-[0_10px_40px_rgba(146,84,26,0.18)] dark:shadow-[0_10px_40px_rgba(0,0,0,0.55)]">
+                <div className="glass-bar mx-auto grid max-w-md grid-cols-5 gap-0.5 rounded-full border p-1.5 shadow-[0_10px_40px_rgba(146,84,26,0.18)] dark:shadow-[0_10px_40px_rgba(0,0,0,0.55)]">
                     {NAV.map(({ href, label, icon: Icon }) => {
                         const active = isActive(pathname, href)
                         return (
@@ -114,7 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 href={href}
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
-                                    "press flex flex-col items-center gap-0.5 rounded-full py-2 text-[11px] font-medium transition-colors",
+                                    "press flex flex-col items-center gap-0.5 rounded-full py-2 text-[10.5px] font-medium transition-colors",
                                     active ? "bg-primary text-primary-foreground shadow-md dark:bg-primary/25 dark:text-white" : "text-muted-foreground",
                                 )}
                             >

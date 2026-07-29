@@ -295,16 +295,18 @@ async def summary(db: AsyncSession, start: date, end: date) -> Report:
     by_method: dict[str, int] = defaultdict(int)
     for r in receipt.rows:
         by_method[r["method"]] += r["amount"]
-    rows = [{"label": "Sales of goods (remedies)", "amount": goods}, {"label": "Sales of services", "amount": services},
-            {"label": "Discounts", "amount": discounts}, {"label": "Net sales", "amount": goods + services + discounts}]
-    rows += [{"label": f"Collected by {method}", "amount": by_method[method]}
+    rows = [{"key": "goods", "label": "Sales of goods (remedies)", "amount": goods},
+            {"key": "services", "label": "Sales of services", "amount": services},
+            {"key": "discounts", "label": "Discounts", "amount": discounts},
+            {"key": "net_sales", "label": "Net sales", "amount": goods + services + discounts}]
+    rows += [{"key": f"collected_{method}", "label": f"Collected by {method}", "amount": by_method[method]}
              for method in (m.value.replace("_", " ") for m in PaymentMethod) if by_method[method]]
-    rows += [{"label": "Total collected", "amount": receipt.totals["amount"]},
-             {"label": "Dues at the end", "amount": due.totals["due"]},
-             {"label": "Purchases, net", "amount": buy.totals["net"]},
-             {"label": "Earned on remedies sold", "amount": earn.totals["earned"]},
-             {"label": "Goods taken for own use, at cost", "amount": home.totals["cost"]},
-             {"label": "Closing stock, at average cost", "amount": stock.totals["value"]}]
+    rows += [{"key": "collected", "label": "Total collected", "amount": receipt.totals["amount"]},
+             {"key": "dues", "label": "Dues at the end", "amount": due.totals["due"]},
+             {"key": "purchases", "label": "Purchases, net", "amount": buy.totals["net"]},
+             {"key": "earned", "label": "Earned on remedies sold", "amount": earn.totals["earned"]},
+             {"key": "home_use", "label": "Goods taken for own use, at cost", "amount": home.totals["cost"]},
+             {"key": "stock_value", "label": "Closing stock, at average cost", "amount": stock.totals["value"]}]
     return Report("summary", "Summary", start, end, [Column("label", "Item"), Column("amount", "Amount", "money")],
                   rows, {}, ["Sales count on the charge date and collections on the payment date."])
 
