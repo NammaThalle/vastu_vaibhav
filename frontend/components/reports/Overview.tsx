@@ -60,7 +60,8 @@ export function Overview({ from, to }: { from: string; to: string }) {
         <>
             <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Figure icon={TrendingUp} tone="sales" label="Sales" value={get("net_sales")}
-                    lines={[`Goods ${rupees(get("goods"))}`, `Services ${rupees(get("services"))}`, `After ${rupees(-get("discounts"))} of discounts`]} />
+                    lines={[`Goods ${rupees(get("goods"))}`, `Services ${rupees(get("services"))}`,
+                        ...(get("discounts") ? [`After ${rupees(Math.abs(get("discounts")))} of discounts`] : [])]} />
                 <Figure icon={Wallet} tone="received" label="Money received" value={get("collected")}
                     lines={methods.length ? methods.map(([m, v]) => `${METHOD_NAMES[m] ?? m} ${rupees(v)}`) : ["Nothing received"]} />
                 <Figure icon={Hourglass} tone="pending" label="Money pending" value={get("dues")}

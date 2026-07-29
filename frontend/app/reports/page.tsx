@@ -8,7 +8,6 @@ import { Overview } from "@/components/reports/Overview"
 import { ExportMenu } from "@/components/reports/ExportMenu"
 import { PeriodPicker } from "@/components/reports/PeriodPicker"
 import { ReportTable } from "@/components/ReportTable"
-import { Input } from "@/components/ui/input"
 import { shortDate, todayIso } from "@/lib/format"
 import { periodChoices } from "@/lib/periods"
 import { useReport } from "@/lib/queries"
@@ -48,29 +47,24 @@ function One({ name, from, to }: { name: string; from: string; to: string }) {
 
 export default function ReportsPage() {
     const choices = React.useMemo(() => periodChoices(todayIso()), [])
-    const [choice, setChoice] = React.useState(choices[0].id)
-    const [custom, setCustom] = React.useState({ from: choices[0].from, to: choices[0].to })
+    const thisFy = choices.find((c) => c.label === "This FY")!
+    const [choice, setChoice] = React.useState(thisFy.id)
+    const [custom, setCustom] = React.useState({ from: thisFy.from, to: thisFy.to })
     const [tab, setTab] = React.useState("overview")
-    const period = choice === "custom" ? { ...custom, label: "Chosen dates" } : choices.find((c) => c.id === choice)!
+    const period = choice === "custom" ? { ...custom, name: "Chosen dates" } : choices.find((c) => c.id === choice)!
     const valid = period.from <= period.to
     const current = ALL.find((i) => i.name === tab)!
+    const picker = <PeriodPicker choices={choices} choice={choice} custom={custom} onChoice={setChoice} onCustom={setCustom} />
 
     return (
         <>
+            {/* The period buttons sit on the right of the title on wide screens and under it on a phone. */}
             <PageHeader
                 title="Reports"
-                subtitle={`${shortDate(period.from)} to ${shortDate(period.to)}`}
-                action={<PeriodPicker choices={choices} choice={choice} label={period.label} from={period.from} to={period.to} onChoice={setChoice} />}
+                subtitle={`${period.name} · ${shortDate(period.from)} to ${shortDate(period.to)}`}
+                action={<div className="hidden sm:block">{picker}</div>}
             />
-
-            {choice === "custom" && (
-                <div className="glass-card mb-4 flex flex-wrap items-center gap-2 p-3 text-sm">
-                    <span className="text-muted-foreground">From</span>
-                    <Input type="date" aria-label="From" className="h-9 w-40" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
-                    <span className="text-muted-foreground">to</span>
-                    <Input type="date" aria-label="To" className="h-9 w-40" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
-                </div>
-            )}
+            <div className="mb-4 sm:hidden">{picker}</div>
 
             <div className="md:grid md:grid-cols-[13.5rem_1fr] md:items-start md:gap-6">
                 {/* The report list: a side column on wide screens, a scrolling row on phones. */}
