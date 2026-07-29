@@ -1,6 +1,6 @@
 # Phase 6: reports
 
-Status: agreed 7 Dec 2026, being built.
+Status: agreed 7 Dec 2026, built and awaiting the owner's test.
 
 ## Goal
 
