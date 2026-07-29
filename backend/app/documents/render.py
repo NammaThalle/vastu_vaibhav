@@ -53,7 +53,6 @@ class Business:
     tagline: str
     phones: list[str]
     email: str
-    website: str
     address: str
     bank_name: str
     account_no: str
@@ -79,7 +78,6 @@ def business() -> Business:
         tagline=project.get("tagline", ""),
         phones=[p for p in (contact.get("phone"), contact.get("secondaryPhone")) if p],
         email=contact.get("email", ""),
-        website=contact.get("website", ""),
         address=contact.get("address", ""),
         bank_name=payment.get("bankName", ""),
         account_no=payment.get("accountNo", ""),
