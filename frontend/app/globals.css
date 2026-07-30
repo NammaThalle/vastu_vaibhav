@@ -304,10 +304,10 @@
   }
 }
 
-/* Colours fade for half a second when the theme is switched, instead of snapping. */
+/* Colours fade over the same time as the icon glides when the theme is switched. */
 html.theme-fade,
-html.theme-fade *,
-html.theme-fade *::before,
-html.theme-fade *::after {
-  transition: background-color 0.45s ease, color 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease, fill 0.45s ease, stroke 0.45s ease !important;
+html.theme-fade *:not([data-no-fade]),
+html.theme-fade *:not([data-no-fade])::before,
+html.theme-fade *:not([data-no-fade])::after {
+  transition: background-color 0.8s cubic-bezier(0.65, 0, 0.35, 1), color 0.8s cubic-bezier(0.65, 0, 0.35, 1), border-color 0.8s cubic-bezier(0.65, 0, 0.35, 1), box-shadow 0.8s cubic-bezier(0.65, 0, 0.35, 1), fill 0.8s ease, stroke 0.8s ease !important;
 }
