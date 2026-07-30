@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query"
 import { BarChart3, BookOpen, Home, Settings, Users } from "lucide-react"
 
 import { ErrorMessage, Loading, Logo } from "@/components/common"
+import { ThemeToggle } from "@/components/ThemeToggle"
 import { api, unwrap } from "@/lib/api/client"
 import { useMe } from "@/lib/queries"
 import { cn } from "@/lib/utils"
@@ -96,6 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             </Link>
                         ))}
                     </nav>
+                    <ThemeToggle />
                 </div>
             </header>
 
