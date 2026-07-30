@@ -125,22 +125,43 @@
     color: white;
   }
 
-  .dark ::-webkit-scrollbar {
+  /* The same slim scrollbar in light and dark mode, so switching mode never changes the page width. */
+  ::-webkit-scrollbar {
     width: 4px;
     height: 4px;
   }
 
-  .dark ::-webkit-scrollbar-track {
+  ::-webkit-scrollbar-track {
     background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(120, 72, 20, 0.22);
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(120, 72, 20, 0.4);
   }
 
   .dark ::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.08);
-    border-radius: 999px;
   }
 
   .dark ::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.15);
+  }
+
+  /* Firefox has no ::-webkit-scrollbar; Chrome and Safari would let these override the slim one above. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(120, 72, 20, 0.25) transparent;
+    }
+
+    .dark * {
+      scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+    }
   }
 
   /* Remove iOS tap highlight on all interactive elements */
