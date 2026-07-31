@@ -1,11 +1,15 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
 from app.api.deps import DB
+from app.core.config import settings
 from app.models import CatalogItem, Client, Payment, Property, SyncRun, Visit
 from app.models.enums import VisitStatus
 from app.schemas.home import DueItem, HomeSummary, LowStockItem, UpcomingVisit
 from app.services import reports
+from app.services.backups import read_status
 from app.services.ledger import summaries_for, today
 from app.services.stock import stock_levels
 
@@ -58,6 +62,9 @@ async def home(db: DB) -> HomeSummary:
     last_sync = await db.scalar(select(SyncRun).where(SyncRun.finished_at.is_not(None))
                                 .order_by(SyncRun.started_at.desc()))
 
+    backups = read_status(settings.BACKUP_MOUNT)
+    backup_problem = backups.problem(datetime.now(timezone.utc)) if backups.enabled else None
+
     return HomeSummary(
         outstanding_total=sum(d.balance for d in dues),
         collected_this_month=collected,
@@ -67,4 +74,5 @@ async def home(db: DB) -> HomeSummary:
         low_stock=low,
         stock_counted=counted,
         supplier_problem=last_sync.message if last_sync and last_sync.ok is False else None,
+        backup_problem=backup_problem,
     )
