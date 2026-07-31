@@ -5,6 +5,7 @@
 #   deploy/local-test/vastu-test.sh up 1.2.0      run a published release instead
 #   deploy/local-test/vastu-test.sh refresh       replace the test data with a fresh copy of live
 #   deploy/local-test/vastu-test.sh sync          run the supplier order sync once
+#   deploy/local-test/vastu-test.sh backup        make a snapshot and check it restores, as the server does
 #   deploy/local-test/vastu-test.sh logs | status | down
 #
 # Open http://localhost:8020 and sign in with the same account as on vastu.home.
@@ -27,7 +28,7 @@ compose() { docker compose -f "$HERE/compose.yml" "$@"; }
 ssh_live() { ssh -i "$SSH_KEY" -o ConnectTimeout=10 "$LIVE_HOST" "$@"; }
 
 ensure_folder() {
-    mkdir -p "$VASTU_TEST_DIR/data" "$VASTU_TEST_DIR/config"
+    mkdir -p "$VASTU_TEST_DIR/data" "$VASTU_TEST_DIR/config" "$VASTU_TEST_DIR/backups"
     chmod 700 "$VASTU_TEST_DIR"
     if [[ ! -f "$VASTU_TEST_DIR/.env" ]]; then
         umask 077
@@ -92,6 +93,7 @@ case "${1:-}" in
     up) shift; up "${1:-}" ;;
     refresh) refresh; echo "Run 'up' again to start it on the fresh copy." ;;
     sync) compose run --rm api python -m app.cli.supplier_sync ;;
+    backup) compose run --rm -v "$VASTU_TEST_DIR/backups:/writable-backups" api sh -c 'python -m app.cli.backup --dest /writable-backups --keep 7 && python -m app.cli.restore_check --dest /writable-backups' ;;
     logs) compose logs -f --tail=100 api ;;
     status) compose ps ;;
     down) compose down --remove-orphans; clean_up ;;

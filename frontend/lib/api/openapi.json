@@ -1,6 +1,88 @@
 {
   "components": {
     "schemas": {
+      "BackupStatusOut": {
+        "properties": {
+          "enabled": {
+            "description": "The backup folder is visible to the app",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "last_backup_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Backup At"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What needs attention, or null when backups look healthy",
+            "title": "Problem"
+          },
+          "restore_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Checked At"
+          },
+          "restore_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Message"
+          },
+          "restore_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restore Ok"
+          },
+          "snapshots": {
+            "title": "Snapshots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "last_backup_at",
+          "snapshots",
+          "restore_checked_at",
+          "restore_ok",
+          "restore_message",
+          "problem"
+        ],
+        "title": "BackupStatusOut",
+        "type": "object"
+      },
       "BillCreate": {
         "properties": {
           "issued_on": {
@@ -1137,6 +1219,17 @@
       },
       "HomeSummary": {
         "properties": {
+          "backup_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup Problem"
+          },
           "collected_this_month": {
             "title": "Collected This Month",
             "type": "integer"
@@ -3977,6 +4070,32 @@
           }
         },
         "summary": "Health Check"
+      }
+    },
+    "/api/v1/backups/status": {
+      "get": {
+        "operationId": "backup_status_api_v1_backups_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Backup Status",
+        "tags": [
+          "backups"
+        ]
       }
     },
     "/api/v1/bills/{bill_id}/pdf": {

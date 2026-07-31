@@ -43,6 +43,9 @@ export const useProperty = (id: string) =>
         enabled: Boolean(id),
     })
 
+export const useBackupStatus = () =>
+    useQuery({ queryKey: ["backup-status"], queryFn: () => unwrap(api.GET("/api/v1/backups/status")), refetchInterval: 5 * 60_000 })
+
 export const useReport = (name: string, from: string, to: string) =>
     useQuery({
         queryKey: keys.report(name, from, to),

@@ -59,3 +59,13 @@ export function whatsappLink(phone: string, message?: string): string {
     const number = digits.length === 10 ? `91${digits}` : digits
     return `https://wa.me/${number}${message ? `?text=${encodeURIComponent(message)}` : ""}`
 }
+
+/** How long ago a moment was, in words: minutes, hours, then days. */
+export function ago(iso: string): string {
+    const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+    if (minutes < 2) return "just now"
+    if (minutes < 60) return `${minutes} minutes ago`
+    const hours = Math.round(minutes / 60)
+    if (hours < 36) return `${hours} hour${hours === 1 ? "" : "s"} ago`
+    return `${Math.round(hours / 24)} days ago`
+}
