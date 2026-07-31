@@ -106,6 +106,7 @@ All routes are under `/api/v1` and need a signed-in user, except login.
 | `PATCH /payments/{id}`, `POST /payments/{id}/void` | Edit or cancel a payment; the receipt number never changes or gets reused |
 | `GET /payments/{id}/receipt.pdf` | Receipt with the amount in words and the balance on that day |
 | `POST /properties/{id}/bills`, `GET /bills/{id}/pdf`, `POST /bills/{id}/void` | Issue a numbered bill, download it, cancel it |
+| `GET /reports/{name}?from=&to=&format=json\|pdf\|csv` | A report for a period (default: the financial year so far): summary, monthly, sales, receipts, dues, purchases, earnings, stock, home_use |
 | `POST /properties/{id}/quotes`, `GET /quotes/{id}/pdf`, `POST /quotes/{id}/approve`, `POST /quotes/{id}/accept`, `POST /quotes/{id}/void` | Make a quote, download it, mark it approved (or take that back), add what was installed on a visit to the bill, decline it (or the rest of it) |
 | `GET /properties/{id}/report.pdf` | Consultation report: summary, remedies with where they go, visit observations; no prices |
 | `GET /stock`, `POST /stock/counts`, `POST /stock/adjustments`, `DELETE /stock/adjustments/{id}` | Stock, cost and margin per remedy; record a count, a correction or pieces used at home, or take one back |
@@ -142,6 +143,8 @@ PDFs are rendered on the server: Jinja2 fills an HTML template in `app/documents
 Stock is derived like balances: last count + bottles received since + added - removed - used at home - billed since (`app/services/stock.py`). A count includes everything dated that day.
 
 A quote is not a sale: nothing is due and no stock moves until it is added to the bill on the installation day. Remedies on approved quotes not yet on the bill are what is needed; `GET /stock` sets them against stock and orders on the way and lists what to order. An advance is an ordinary payment, so it shows as credit until the bill catches up.
+
+Reports (`app/services/reports.py`) are worked out from the same records and never stored. Sales count on the charge date and receipts on the payment date; goods are remedies and everything else is services. Closing stock is valued at the average cost of every purchase up to the date, while earnings on a sale keep the latest-purchase rule. Every report is a table, so one page, one PDF template and one CSV writer serve all of them. See [plans/phase-6-reports.md](plans/phase-6-reports.md).
 
 Pieces taken for use at home are a stock change of their own (kind `home`), not a charge to a made-up client: a sale at zero would show as a loss on every report, count a client and property that do not exist, and mix own use into sales. Home use is valued at the cost on its date, so reports can give it as a separate figure (goods taken for own use) for the accountant.
 
@@ -185,4 +188,4 @@ The move from the old app to this design is planned in [plans/switchover.md](pla
 
 ## Not built yet
 
-- Financial-year reports and GST fields, ahead of registering the business.
+- GST fields (GSTIN, HSN and SAC codes, tax lines); the owner has not decided to register.

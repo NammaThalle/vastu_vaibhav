@@ -48,6 +48,7 @@ class StockLevel:
 class Purchase:
     day: date            # the order date: the price is agreed when the order is placed
     unit_cost: int       # after the order's discounts and charges
+    quantity: int = 1    # pieces of the item in the order, to weight an average
 
 
 def cost_factor(lines: Iterable[SupplierOrderLine]) -> Decimal:
@@ -81,7 +82,7 @@ async def purchase_history(db: AsyncSession) -> dict[str, list[Purchase]]:
                 spent[part.catalog_item_id] += line.amount * factor * part.quantity / product.pieces
                 bought[part.catalog_item_id] += line.quantity * part.quantity
         for item_id, quantity in bought.items():
-            history[item_id].append(Purchase(order.order_date, round(spent[item_id] / quantity)))
+            history[item_id].append(Purchase(order.order_date, round(spent[item_id] / quantity), quantity))
     return history
 
 
@@ -91,6 +92,13 @@ def cost_on(purchases: list[Purchase], day: date) -> int | None:
     return earlier[-1] if earlier else None
 
 
+def average_cost_on(purchases: list[Purchase], day: date) -> int | None:
+    """Weighted average unit cost of every purchase ordered on or before the day, for valuing stock."""
+    earlier = [p for p in purchases if p.day <= day]
+    pieces = sum(p.quantity for p in earlier)
+    return round(sum(p.unit_cost * p.quantity for p in earlier) / pieces) if pieces else None
+
+
 @dataclass(frozen=True)
 class _Event:
     day: date
@@ -98,27 +106,41 @@ class _Event:
     delta: int
 
 
-async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
-    items = list(await db.scalars(select(CatalogItem).where(CatalogItem.kind == ItemKind.REMEDY)))
-    ids = {item.id for item in items}
-
-    counts: dict[str, StockAdjustment] = {}
-    changes: dict[str, list[StockAdjustment]] = defaultdict(list)
-    for adj in await db.scalars(select(StockAdjustment).order_by(StockAdjustment.adjusted_on, StockAdjustment.created_at)):
-        if adj.kind == AdjustmentKind.COUNT:
-            counts[adj.catalog_item_id] = adj   # the latest wins, given the ordering
-        else:
-            changes[adj.catalog_item_id].append(adj)
-
+async def received_pieces(db: AsyncSession, products: dict[str, SupplierProduct] | None = None,
+                          as_of: date | None = None) -> dict[str, list[tuple[date, int]]]:
+    """Pieces per catalog item and the day each lot was received (orders still on the way are not stock)."""
+    products = products if products is not None else await _products(db)
     received: dict[str, list[tuple[date, int]]] = defaultdict(list)
-    products = await _products(db)
     rows = await db.execute(
         select(SupplierOrderLine.quantity, SupplierOrderLine.supplier_product_id, SupplierOrder.received_on)
         .join(SupplierOrder, SupplierOrderLine.order_id == SupplierOrder.id)
         .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.RECEIVED))
     for qty, product_id, received_on in rows:
+        if as_of and received_on > as_of:
+            continue
         for part in products[product_id].parts:
             received[part.catalog_item_id].append((received_on, qty * part.quantity))
+    return received
+
+
+async def stock_levels(db: AsyncSession, as_of: date | None = None) -> dict[str, StockLevel]:
+    """Stock now, or as it stood at the end of a day (as_of) for reports."""
+    items = list(await db.scalars(select(CatalogItem).where(CatalogItem.kind == ItemKind.REMEDY)))
+    ids = {item.id for item in items}
+
+    counts: dict[str, StockAdjustment] = {}
+    changes: dict[str, list[StockAdjustment]] = defaultdict(list)
+    adjustments = select(StockAdjustment).order_by(StockAdjustment.adjusted_on, StockAdjustment.created_at)
+    if as_of:
+        adjustments = adjustments.where(StockAdjustment.adjusted_on <= as_of)
+    for adj in await db.scalars(adjustments):
+        if adj.kind == AdjustmentKind.COUNT:
+            counts[adj.catalog_item_id] = adj   # the latest wins, given the ordering
+        else:
+            changes[adj.catalog_item_id].append(adj)
+
+    products = await _products(db)
+    received = await received_pieces(db, products, as_of)
     coming: dict[str, int] = defaultdict(int)
     for qty, product_id in await db.execute(
             select(SupplierOrderLine.quantity, SupplierOrderLine.supplier_product_id)
@@ -129,8 +151,11 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
     history = await purchase_history(db)
 
     billed: dict[str, list[tuple[date, int]]] = defaultdict(list)
-    for charge in await db.scalars(select(Charge).where(
-            Charge.catalog_item_id.in_(ids), Charge.voided_at.is_(None), Charge.kind == ChargeKind.CHARGE)):
+    sold_query = select(Charge).where(
+        Charge.catalog_item_id.in_(ids), Charge.voided_at.is_(None), Charge.kind == ChargeKind.CHARGE)
+    if as_of:
+        sold_query = sold_query.where(Charge.charge_date <= as_of)
+    for charge in await db.scalars(sold_query):
         billed[charge.catalog_item_id].append((charge.charge_date, charge.quantity))
 
     levels = {}
@@ -147,7 +172,8 @@ async def stock_levels(db: AsyncSession) -> dict[str, StockLevel]:
             if later:
                 moved += adj.quantity if adj.kind == AdjustmentKind.ADD else -adj.quantity
         in_stock = (count.quantity if count else 0) + got - sold + moved
-        latest = history[item.id][-1].unit_cost if history[item.id] else None
+        known = [p for p in history[item.id] if as_of is None or p.day <= as_of]
+        latest = known[-1].unit_cost if known else None
         levels[item.id] = StockLevel(
             catalog_item_id=item.id, in_stock=in_stock, counted_on=since, received=got, on_the_way=coming[item.id],
             billed=sold,

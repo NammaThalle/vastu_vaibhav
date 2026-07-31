@@ -32,6 +32,7 @@ class LowStockItem(BaseModel):
 class HomeSummary(BaseModel):
     outstanding_total: int
     collected_this_month: int
+    earned_this_month: int
     dues: list[DueItem]
     upcoming_visits: list[UpcomingVisit]
     low_stock: list[LowStockItem]

@@ -53,7 +53,6 @@ class Business:
     tagline: str
     phones: list[str]
     email: str
-    website: str
     address: str
     bank_name: str
     account_no: str
@@ -79,7 +78,6 @@ def business() -> Business:
         tagline=project.get("tagline", ""),
         phones=[p for p in (contact.get("phone"), contact.get("secondaryPhone")) if p],
         email=contact.get("email", ""),
-        website=contact.get("website", ""),
         address=contact.get("address", ""),
         bank_name=payment.get("bankName", ""),
         account_no=payment.get("accountNo", ""),
@@ -111,10 +109,15 @@ def upi_qr(biz: Business, amount: int, note: str) -> str | None:
     return segno.make(link, error="m").svg_data_uri(scale=4, border=1)
 
 
+def month_label(value: str) -> str:
+    """'2026-08' as 'Aug 2026'."""
+    return date(int(value[:4]), int(value[5:7]), 1).strftime("%b %Y")
+
+
 @lru_cache
 def environment() -> Environment:
     env = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html"]))
-    env.filters.update(rupees=rupees, long_date=long_date, in_words=rupees_in_words)
+    env.filters.update(rupees=rupees, long_date=long_date, in_words=rupees_in_words, month_label=month_label)
     return env
 
 

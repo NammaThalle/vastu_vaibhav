@@ -46,9 +46,8 @@ export default function RootLayout({
             <body>
                 <ThemeProvider
                     attribute="class"
-                    defaultTheme="system"
-                    enableSystem
-                    disableTransitionOnChange
+                    defaultTheme="light"
+                    enableSystem={false}
                 >
                     <QueryProvider>
                         <DevServiceWorkerCleanup />

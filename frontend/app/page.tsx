@@ -29,7 +29,7 @@ export default function HomePage() {
     const reminderText = useReminderText()
     if (home.isPending) return <Loading />
     if (home.isError) return <ErrorMessage error={home.error} />
-    const { dues, upcoming_visits, outstanding_total, collected_this_month, low_stock, supplier_problem } = home.data
+    const { dues, upcoming_visits, outstanding_total, collected_this_month, earned_this_month, low_stock, supplier_problem } = home.data
 
     return (
         <>
@@ -55,6 +55,7 @@ export default function HomePage() {
                     <div aria-hidden className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-emerald-400/25 blur-2xl" />
                     <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">This month</div>
                     <div className="text-gradient-cool mt-1 text-3xl font-bold tabular-nums">{rupees(collected_this_month)}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">profit on remedies: <span className="font-medium tabular-nums">{rupees(earned_this_month)}</span></div>
                 </div>
             </div>
 

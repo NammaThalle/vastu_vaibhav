@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { useTheme } from "next-themes"
 
 import { Field, PageHeader, Section } from "@/components/common"
 import { FormDialog } from "@/components/FormDialog"
@@ -66,7 +65,6 @@ export default function SettingsPage() {
     const me = useMe()
     const router = useRouter()
     const queryClient = useQueryClient()
-    const { theme, setTheme } = useTheme()
 
     async function signOut() {
         await api.POST("/api/v1/logout")
@@ -78,16 +76,6 @@ export default function SettingsPage() {
     return (
         <>
             <PageHeader title="Settings" subtitle={`Signed in as ${me.data.email}`} />
-            <Section title="Appearance">
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1">
-                    {["light", "dark", "system"].map((t) => (
-                        <button key={t} onClick={() => setTheme(t)}
-                            className={cn("rounded-md py-2 text-sm font-medium capitalize", theme === t ? "bg-background shadow-sm" : "text-muted-foreground")}>
-                            {t}
-                        </button>
-                    ))}
-                </div>
-            </Section>
             {me.data.is_admin && <Users me={me.data} />}
             <Button variant="outline" className="h-11 w-full" onClick={signOut}>Sign out</Button>
         </>
