@@ -38,3 +38,4 @@ class HomeSummary(BaseModel):
     low_stock: list[LowStockItem]
     stock_counted: bool
     supplier_problem: str | None
+    backup_problem: str | None = None

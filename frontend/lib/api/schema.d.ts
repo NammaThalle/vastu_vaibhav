@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backups/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup Status */
+        get: operations["backup_status_api_v1_backups_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bills/{bill_id}/pdf": {
         parameters: {
             query?: never;
@@ -952,6 +969,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BackupStatusOut */
+        BackupStatusOut: {
+            /**
+             * Enabled
+             * @description The backup folder is visible to the app
+             */
+            enabled: boolean;
+            /** Last Backup At */
+            last_backup_at: string | null;
+            /**
+             * Problem
+             * @description What needs attention, or null when backups look healthy
+             */
+            problem: string | null;
+            /** Restore Checked At */
+            restore_checked_at: string | null;
+            /** Restore Message */
+            restore_message: string | null;
+            /** Restore Ok */
+            restore_ok: boolean | null;
+            /** Snapshots */
+            snapshots: number;
+        };
         /** BillCreate */
         BillCreate: {
             /**
@@ -1299,6 +1339,8 @@ export interface components {
         };
         /** HomeSummary */
         HomeSummary: {
+            /** Backup Problem */
+            backup_problem?: string | null;
             /** Collected This Month */
             collected_this_month: number;
             /** Dues */
@@ -2305,6 +2347,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    backup_status_api_v1_backups_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatusOut"];
                 };
             };
         };

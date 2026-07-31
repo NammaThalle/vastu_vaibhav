@@ -15,6 +15,7 @@ x-api: &api
   volumes:
     - ${VASTU_TEST_DIR:?}/data:/data
     - ${VASTU_TEST_DIR:?}/config:/app/config:ro
+    - ${VASTU_TEST_DIR:?}/backups:/backups:ro
 
 services:
   # migrate uses the image api builds, so it is built once, not twice.

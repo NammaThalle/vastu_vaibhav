@@ -7,17 +7,9 @@ import { ClipboardPaste, ListChecks, PackageSearch, RefreshCw, Truck } from "luc
 import { PasteOrderDialog } from "@/components/stock/PasteOrderDialog"
 import { Button } from "@/components/ui/button"
 import { api, unwrap, type StockOverview } from "@/lib/api/client"
+import { ago } from "@/lib/format"
 import { useAction, useMe } from "@/lib/queries"
 import { cn } from "@/lib/utils"
-
-function ago(iso: string): string {
-    const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
-    if (minutes < 2) return "just now"
-    if (minutes < 60) return `${minutes} minutes ago`
-    const hours = Math.round(minutes / 60)
-    if (hours < 36) return `${hours} hour${hours === 1 ? "" : "s"} ago`
-    return `${Math.round(hours / 24)} days ago`
-}
 
 /** A running sync: signing in and listing orders first, then a bar that fills as each order is read. */
 function SyncProgress({ toRead, read }: { toRead: number | null; read: number }) {

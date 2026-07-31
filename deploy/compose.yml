@@ -27,6 +27,11 @@ services:
         condition: service_completed_successfully
     ports:
       - "8010:8000"
+    volumes:
+      - ./data:/data
+      - ./config:/app/config:ro
+      # The snapshots, read-only, so the app can show when the last backup was made.
+      - ${BACKUP_DIR:-./backups}:/backups:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 30s
@@ -40,14 +45,16 @@ services:
       - "8011:80"
 
   # First install only: docker compose run --rm api python -m app.cli.seed
-  # Weekly backup, Sunday 00:00 IST, keeping the last 4. Host crontab on portress:
-  #   0 0 * * 0 cd ~/docker/vastu && docker compose run --rm backup
+  # Daily backup at 00:15 IST, keeping the last 7 snapshots here (the NAS copy keeps more). Host crontab on portress:
+  #   15 0 * * * cd ~/docker/vastu && docker compose run --rm backup python -m app.cli.backup --dest /backups --keep 7
+  # Weekly restore check, Sunday 02:00 IST: unpacks the newest snapshot and checks it is sound.
+  #   0 2 * * 0 cd ~/docker/vastu && docker compose run --rm backup python -m app.cli.restore_check --dest /backups
   # Daily supplier order sync at 07:00 IST (does nothing until SUPPLIER_LOGIN is set):
   #   0 7 * * * cd ~/docker/vastu && docker compose run --rm api python -m app.cli.supplier_sync
   backup:
     <<: *api
     profiles: ["tools"]
-    command: ["python", "-m", "app.cli.backup", "--dest", "/backups"]
+    command: ["python", "-m", "app.cli.backup", "--dest", "/backups", "--keep", "7"]
     restart: "no"
     volumes:
       - ./data:/data

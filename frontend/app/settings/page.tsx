@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { Field, PageHeader, Section } from "@/components/common"
+import { BackupStatus } from "@/components/BackupStatus"
 import { FormDialog } from "@/components/FormDialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -76,6 +77,7 @@ export default function SettingsPage() {
     return (
         <>
             <PageHeader title="Settings" subtitle={`Signed in as ${me.data.email}`} />
+            <BackupStatus />
             {me.data.is_admin && <Users me={me.data} />}
             <Button variant="outline" className="h-11 w-full" onClick={signOut}>Sign out</Button>
         </>

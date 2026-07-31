@@ -29,7 +29,7 @@ export default function HomePage() {
     const reminderText = useReminderText()
     if (home.isPending) return <Loading />
     if (home.isError) return <ErrorMessage error={home.error} />
-    const { dues, upcoming_visits, outstanding_total, collected_this_month, earned_this_month, low_stock, supplier_problem } = home.data
+    const { dues, upcoming_visits, outstanding_total, collected_this_month, earned_this_month, low_stock, supplier_problem, backup_problem } = home.data
 
     return (
         <>
@@ -63,6 +63,13 @@ export default function HomePage() {
                 <Link href="/catalog" className="press mb-4 flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-400/10 p-3 text-sm backdrop-blur">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                     <span><span className="font-medium">Supplier sync had a problem.</span> {supplier_problem} Paste orders by hand until it is fixed.</span>
+                </Link>
+            )}
+
+            {backup_problem && (
+                <Link href="/settings" className="press mb-4 flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-400/10 p-3 text-sm backdrop-blur">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <span><span className="font-medium">Backups need attention.</span> {backup_problem}</span>
                 </Link>
             )}
 

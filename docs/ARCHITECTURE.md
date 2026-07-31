@@ -180,7 +180,8 @@ Phone / MacBook ── VPN ── central Caddy (10.0.50.12, vastu.home, tls int
 - `migrate`: runs `alembic upgrade head` and exits; `api` starts only if it succeeds.
 - `api`: FastAPI, with a health check on `/api/health`.
 - `web`: the static frontend.
-- `backup` (on demand): a safe SQLite snapshot, gzipped, keeping the last four. Run weekly from the host crontab at Sunday 00:00 IST.
+- `backup` (on demand): a safe SQLite snapshot, gzipped, keeping the last seven dated ones. Run daily from the host crontab at 00:15 IST. A second job on the host copies the `backups/` and `config/` folders to the NAS at 01:00 IST (30 daily and 12 monthly copies); it never copies the live `data/` file, because a copy taken while the app runs can be half-written, and never `.env`.
+- `restore_check` (weekly, Sunday 02:00 IST): unpacks the newest snapshot into a scratch file, runs the database's own integrity and foreign key checks, compares record counts, and writes `restore-check.json` beside the snapshots. The api sees that folder read-only and shows the result under Settings, with a warning on Home if the last backup is over 36 hours old, a restore check failed, or none has run for ten days (`GET /backups/status`).
 
 CI (`.github/workflows/docker-publish.yml`) runs backend tests, `alembic check`, the generated-types check, the frontend typecheck and build, on every pull request and push to `main`. A version tag such as `v1.0.0` runs the same checks and then publishes both images under that version and `latest`. The server pins a version in `VASTU_TAG`.
 

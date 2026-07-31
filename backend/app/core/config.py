@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     BACKEND_CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
+    # Where the api sees the backup snapshots (the folder is mounted read-only). Empty or missing: no backup status.
+    BACKUP_MOUNT: str = "/backups"
+
     # Supplier portal (Odoo customer portal). Without a login, the sync is off and orders are pasted.
     SUPPLIER_NAME: str = "Grace Mystics"
     SUPPLIER_BASE_URL: str = "https://www.gracemystics.com"
