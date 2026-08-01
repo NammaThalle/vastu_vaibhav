@@ -179,6 +179,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/charges/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void Charges
+         * @description Cancel several lines at once, e.g. everything entered on one day by mistake.
+         */
+        post: operations["void_charges_api_v1_charges_void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/charges/{charge_id}": {
         parameters: {
             query?: never;
@@ -565,6 +585,27 @@ export interface paths {
         put?: never;
         /** Add Visit */
         post: operations["add_visit_api_v1_properties__property_id__visits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quotes/{quote_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit Quote
+         * @description Replace a quote's date, notes and lines. Its number stays. Once anything is on the bill the
+         *     lines are tied to those charges, so a quote that has been part billed can no longer be edited.
+         */
+        put: operations["edit_quote_api_v1_quotes__quote_id__put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1213,6 +1254,16 @@ export interface components {
             lines: components["schemas"]["ChargeLine"][];
             /** Visit Id */
             visit_id?: string | null;
+        };
+        /** ChargesVoid */
+        ChargesVoid: {
+            /**
+             * Charge Ids
+             * @description The lines to cancel, all with the one reason
+             */
+            charge_ids: string[];
+            /** Reason */
+            reason: string;
         };
         /** ClientCreate */
         ClientCreate: {
@@ -2715,6 +2766,39 @@ export interface operations {
             };
         };
     };
+    void_charges_api_v1_charges_void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargesVoid"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_charge_api_v1_charges__charge_id__patch: {
         parameters: {
             query?: never;
@@ -3449,6 +3533,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_quote_api_v1_quotes__quote_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
                 };
             };
             /** @description Validation Error */
