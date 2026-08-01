@@ -1,6 +1,6 @@
 # Switchover plan: from the old app to the redesign
 
-Status: switched on 27 Nov 2026 at about 23:25 IST. `vastu.home` serves the new app; the old container is stopped with its restart policy set to `no`. Stage 4 (homelab repo) and the one-week cleanup are still to do. Every step that changes the server, Caddy or GitHub waits for the user's go-ahead.
+Status: complete. Switched on 27 Nov 2026 at about 23:25 IST; `v1.1.0` deployed the same night; the old app was taken down and cleaned up the same night at the user's request, instead of after a week. This file is kept as a record. The Synology backup target is still open.
 
 ## Where things stand (checked 27 Nov 2026)
 
@@ -111,15 +111,16 @@ Use this if anything in Stage 3 fails, or within the first week if the new app i
 
 Anything entered in the new app after the switch is not in the old database. If rollback happens after real use, those entries have to be re-entered by hand; the new app's database stays in `~/docker/vastu/data` to read them from.
 
-## After one week without problems
+## Cleanup (done 27 Nov 2026)
 
-- Remove the old container and image: `docker compose down` in `~/docker/vastu_vaibhav`, `docker image rm ghcr.io/nammathalle/vastu_vaibhav:latest`.
-- Move `~/docker/vastu_vaibhav/data` (old database and old daily backups) into `~/docker/vastu/backups/legacy/` and delete the old folder.
-- Delete `data/legacy/` on the MacBook and `legacy-final.db` on the server, keeping the gzipped copy.
-- Delete `backend/app/cli/import_legacy.py` and its test from the repo.
-- Delete `/etc/caddy/Caddyfile.before-vastu-switch` on the Caddy host.
-- Mount the Synology share on portress and point `BACKUP_DIR` at it, so backups leave the server.
-- Delete the old GitHub package `vastu_vaibhav`, so nothing pulls the old image by mistake.
+- Old container, its network and the old 1.62 GB image removed; the `1.0.0` images removed after `1.1.0` was deployed.
+- `~/docker/vastu_vaibhav` archived to `~/docker/vastu/backups/legacy/old-app-2026-11-27.tar.gz` (old database, manual copy, the seven daily backups, settings and compose file; the old `.env` left out, it held only the old signing key), checked (integrity ok, 40 clients, 52 payments), then deleted.
+- `legacy-final.db` deleted on the server; its gzipped copy stays in `backups/legacy/`.
+- `/etc/caddy/Caddyfile.before-vastu-switch` deleted on the Caddy host.
+- The local copy of the live data and the scratch files made during the redesign deleted on the MacBook.
+- The one-time import (`backend/app/cli/import_legacy.py`) and its test removed from the repo; they remain in git history.
+
+Still open: mount the Synology share on portress and point `BACKUP_DIR` at it, so backups leave the server.
 
 ## Things that will look different to the users
 
