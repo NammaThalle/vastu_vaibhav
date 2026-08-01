@@ -1,14 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { Minus, Plus, Search } from "lucide-react"
+import { Minus, Plus, Search, X } from "lucide-react"
 
 import { Field } from "@/components/common"
 import { FormDialog } from "@/components/FormDialog"
 import { Chips, DISCOUNTS } from "@/components/property/dialogs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { api, unwrap, type CatalogItem, type Schemas } from "@/lib/api/client"
+import { api, unwrap, type CatalogItem, type Quote, type Schemas } from "@/lib/api/client"
 import { rupees, todayIso } from "@/lib/format"
 import { bySection } from "@/lib/catalog-groups"
 import { useAction, useCatalog, useCatalogGroups } from "@/lib/queries"
@@ -100,32 +100,69 @@ function GroupRow({
     )
 }
 
+type ChargeLine = Schemas["ChargeLine"]
+
+/** What an open quote holds, in the shapes the dialog edits: pieces and where they go per catalog item,
+ *  the price each was quoted at, one typed line, one discount, and any further typed lines as they are. */
+function fromQuote(quote: Quote) {
+    const quantities = new Map<string, number>()
+    const notes = new Map<string, string>()
+    const prices = new Map<string, number>()
+    const typed: ChargeLine[] = []
+    let discount = { description: "", amount: "" }
+    const extras: ChargeLine[] = []
+    for (const line of quote.lines) {
+        if (line.catalog_item_id && line.kind === "charge") {
+            const id = line.catalog_item_id
+            quantities.set(id, (quantities.get(id) ?? 0) + line.quantity)
+            if (line.note) notes.set(id, [notes.get(id), line.note].filter(Boolean).join("; "))
+            if (!prices.has(id)) prices.set(id, line.unit_price)
+        } else if (line.kind === "discount" && !discount.description) {
+            discount = { description: line.description, amount: String(line.unit_price) }
+        } else {
+            typed.push({ kind: line.kind, description: line.description, note: line.note, quantity: line.quantity, unit_price: line.unit_price })
+        }
+    }
+    const [first, ...rest] = typed
+    const other = first && first.kind === "charge"
+        ? { description: first.description ?? "", unit_price: String(first.unit_price ?? ""), quantity: String(first.quantity ?? 1) }
+        : { description: "", unit_price: "", quantity: "1" }
+    extras.push(...(first && first.kind !== "charge" ? typed : rest))
+    return { quantities, notes, prices, other, discount, extras }
+}
+
 /**
  * Add everything sold or done on one day in one go: remedies, services and one free-text line.
- * In quote mode the same lines become a numbered quote instead of charges.
+ * In quote mode the same lines become a numbered quote instead of charges; given a quote, they
+ * replace what it holds.
  */
 export function ItemsDialog({
     propertyId,
     open,
     onOpenChange,
     mode = "charges",
+    editing,
 }: {
     propertyId: string
     open: boolean
     onOpenChange: (o: boolean) => void
     mode?: "charges" | "quote"
+    editing?: Quote
 }) {
+    const start = React.useMemo(() => (editing ? fromQuote(editing) : null), [editing])
     const catalog = useCatalog()
     const catalogGroups = useCatalogGroups().data ?? []
     const [tab, setTab] = React.useState<Tab>("remedy")
     const [query, setQuery] = React.useState("")
-    const [date, setDate] = React.useState(todayIso())
-    const [quantities, setQuantities] = React.useState<Map<string, number>>(new Map())
-    const [notes, setNotes] = React.useState<Map<string, string>>(new Map())
-    const [other, setOther] = React.useState({ description: "", unit_price: "", quantity: "1" })
-    const [quoteNotes, setQuoteNotes] = React.useState("")
-    const [discount, setDiscount] = React.useState({ description: "", amount: "" })
-    const quoting = mode === "quote"
+    const [date, setDate] = React.useState(editing?.issued_on ?? todayIso())
+    const [quantities, setQuantities] = React.useState<Map<string, number>>(start?.quantities ?? new Map())
+    const [notes, setNotes] = React.useState<Map<string, string>>(start?.notes ?? new Map())
+    const [other, setOther] = React.useState(start?.other ?? { description: "", unit_price: "", quantity: "1" })
+    const [quoteNotes, setQuoteNotes] = React.useState(editing?.notes ?? "")
+    const [discount, setDiscount] = React.useState(start?.discount ?? { description: "", amount: "" })
+    const [extras, setExtras] = React.useState<ChargeLine[]>(start?.extras ?? [])
+    const prices = start?.prices ?? new Map<string, number>()   // what each piece was quoted at, kept when editing
+    const quoting = mode === "quote" || !!editing
 
     const items = catalog.data ?? []
     const byId = new Map(items.map((i) => [i.id, i]))
@@ -133,27 +170,35 @@ export function ItemsDialog({
         setQuantities((prev) => new Map(prev).set(id, Math.max(0, qty)))
     const setNote = (id: string, note: string) => setNotes((prev) => new Map(prev).set(id, note))
 
-    const lines: Schemas["ChargeLine"][] = [...quantities.entries()]
+    const lines: ChargeLine[] = [...quantities.entries()]
         .filter(([, qty]) => qty > 0)
-        .map(([catalog_item_id, quantity]) => ({ catalog_item_id, quantity, note: notes.get(catalog_item_id)?.trim() || null }))
+        .map(([catalog_item_id, quantity]) => ({
+            catalog_item_id, quantity, note: notes.get(catalog_item_id)?.trim() || null, unit_price: prices.get(catalog_item_id),
+        }))
     if (other.description.trim() && Number(other.unit_price) >= 0 && other.unit_price !== "") {
         lines.push({ description: other.description.trim(), unit_price: Number(other.unit_price), quantity: Math.max(1, Number(other.quantity) || 1) })
     }
-    const subtotal = lines.reduce(
+    lines.push(...extras)
+    const subtotal = lines.filter((l) => l.kind !== "discount").reduce(
         (sum, l) => sum + (l.unit_price ?? byId.get(l.catalog_item_id!)?.unit_price ?? 0) * (l.quantity ?? 1),
         0,
     )
-    const count = lines.reduce((sum, l) => sum + (l.quantity ?? 1), 0)
+    const count = lines.filter((l) => l.kind !== "discount").reduce((sum, l) => sum + (l.quantity ?? 1), 0)
 
     // A quote says what the client will pay, so it can carry a discount (a BNI 10%, say).
     // Charges get theirs from the separate discount button.
     const discountAmount = quoting && discount.description.trim() ? Number(discount.amount) || 0 : 0
     if (discountAmount > 0) lines.push({ kind: "discount", description: discount.description.trim(), unit_price: discountAmount, quantity: 1 })
-    const total = subtotal - discountAmount
+    const total = subtotal - discountAmount - extras.filter((l) => l.kind === "discount").reduce((sum, l) => sum + (l.unit_price ?? 0) * (l.quantity ?? 1), 0)
 
     const save = useAction(
         (): Promise<unknown> =>
-            quoting
+            editing
+                ? unwrap(api.PUT("/api/v1/quotes/{quote_id}", {
+                    params: { path: { quote_id: editing.id } },
+                    body: { issued_on: date, notes: quoteNotes.trim() || null, lines },
+                }))
+                : quoting
                 ? unwrap(api.POST("/api/v1/properties/{property_id}/quotes", {
                     params: { path: { property_id: propertyId } },
                     body: { issued_on: date, notes: quoteNotes.trim() || null, lines },
@@ -162,7 +207,7 @@ export function ItemsDialog({
                     params: { path: { property_id: propertyId } },
                     body: { charge_date: date, lines },
                 })),
-        quoting ? "Quote made" : `${count} item${count === 1 ? "" : "s"} added`,
+        editing ? "Quote changed" : quoting ? "Quote made" : `${count} item${count === 1 ? "" : "s"} added`,
     )
 
     const groups = tab === "other" ? [] : groupItems(items, tab)
@@ -172,8 +217,8 @@ export function ItemsDialog({
         <FormDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={quoting ? "New quote" : "Add remedies and services"}
-            submitLabel={count ? `${quoting ? "Quote" : "Add"} ${count} for ${rupees(total)}` : quoting ? "Make quote" : "Add"}
+            title={editing ? `Edit quote ${editing.quote_no}` : quoting ? "New quote" : "Add remedies and services"}
+            submitLabel={count ? `${editing ? "Save" : quoting ? "Quote" : "Add"} ${count} for ${rupees(total)}` : editing ? "Save quote" : quoting ? "Make quote" : "Add"}
             busy={save.isPending}
             disabled={lines.length === 0}
             onSubmit={() => save.mutateAsync(undefined)}
@@ -208,6 +253,18 @@ export function ItemsDialog({
                             <Input type="number" inputMode="numeric" min={1} step={1} value={other.quantity} onChange={(e) => setOther({ ...other, quantity: e.target.value })} />
                         </Field>
                     </div>
+                    {extras.length > 0 && (
+                        <ul className="divide-y rounded-2xl border border-amber-900/10 text-sm dark:border-white/10">
+                            {extras.map((line, index) => (
+                                <li key={index} className="flex items-center gap-2 px-3 py-2">
+                                    <span className="min-w-0 flex-1 truncate">{line.kind === "discount" ? "Discount: " : ""}{line.description}</span>
+                                    <span className="tabular-nums">{rupees((line.unit_price ?? 0) * (line.quantity ?? 1))}</span>
+                                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7" aria-label={`Remove ${line.description}`}
+                                        onClick={() => setExtras(extras.filter((_, i) => i !== index))}><X className="h-4 w-4" /></Button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
             ) : (
                 <>
