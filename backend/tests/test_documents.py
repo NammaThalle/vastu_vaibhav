@@ -203,7 +203,8 @@ def test_grouped_items_print_as_one_line():
 
 async def test_catalog_groups(api):
     groups = (await api.get("/api/v1/catalog/groups")).json()
-    assert [(g["name"], g["printed_name"]) for g in groups][:2] == [
+    assert [(g["name"], g["printed_name"]) for g in groups][:4] == [
+        ("Golden Devata Balancers", "Devta Balancer"), ("Major Devata Balancers", "Devta Balancer"),
         ("Devta Balancers", "Devta Balancer"), ("Direction Balancers", "Direction Balancer")]
     yantras = (await api.post("/api/v1/catalog/groups", json={"name": "Pyramids", "printed_name": "Vastu Pyramid"})).json()
     assert (yantras["printed_name"], yantras["position"]) == ("Vastu Pyramid", len(groups) + 1)
