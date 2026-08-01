@@ -10,7 +10,7 @@ from app.models import Bill, CatalogItem, Charge, Client, Payment, Property, Quo
 from app.schemas.clients import ClientRef, PropertyDetail, PropertyUpdate
 from app.schemas.documents import BillOut, QuoteOut
 from app.schemas.ledger import (
-    ChargeOut, ChargesCreate, ChargeUpdate, PaymentCreate, PaymentOut, PaymentUpdate, VisitCreate, VisitOut,
+    ChargeOut, ChargesCreate, ChargesVoid, ChargeUpdate, PaymentCreate, PaymentOut, PaymentUpdate, VisitCreate, VisitOut,
     VisitUpdate, VoidRequest,
 )
 from app.services.ledger import summaries_for
@@ -136,6 +136,24 @@ async def void_charge(charge_id: str, body: VoidRequest, db: DB) -> Charge:
     await db.commit()
     await db.refresh(charge)
     return charge
+
+
+@router.post("/charges/void", response_model=list[ChargeOut])
+async def void_charges(body: ChargesVoid, db: DB) -> list[Charge]:
+    """Cancel several lines at once, e.g. everything entered on one day by mistake."""
+    ids = set(body.charge_ids)
+    charges = list(await db.scalars(select(Charge).where(Charge.id.in_(ids))))
+    if len(charges) != len(ids):
+        raise HTTPException(status_code=404, detail="One of those lines no longer exists")
+    if any(charge.voided_at for charge in charges):
+        raise HTTPException(status_code=400, detail="One of those lines is already cancelled")
+    stamp = now()
+    for charge in charges:
+        charge.voided_at, charge.void_reason = stamp, body.reason
+    await db.commit()
+    for charge in charges:
+        await db.refresh(charge)
+    return charges
 
 
 # Payments

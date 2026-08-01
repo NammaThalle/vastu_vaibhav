@@ -125,12 +125,7 @@ async def bill_pdf(bill_id: str, db: DB, detail: bool = False) -> Response:
 
 # Quotes
 
-@router.post("/properties/{property_id}/quotes", response_model=QuoteOut, status_code=201)
-async def create_quote(property_id: str, body: QuoteCreate, db: DB) -> QuoteOut:
-    await get_or_404(db, Property, property_id)
-    fy = fiscal_year(body.issued_on)
-    quote = Quote(property_id=property_id, issued_on=body.issued_on, fiscal_year=fy,
-                  quote_seq=await next_seq(db, "quote", fy), notes=(body.notes or "").strip() or None)
+async def quote_lines(db: DB, body: QuoteCreate) -> list[QuoteLine]:
     lines = []
     for i, line in enumerate(body.lines, start=1):
         item = await get_or_404(db, CatalogItem, line.catalog_item_id) if line.catalog_item_id else None
@@ -139,8 +134,36 @@ async def create_quote(property_id: str, body: QuoteCreate, db: DB) -> QuoteOut:
             description=line.description or (f"{item.name} ({item.size_ml}ml)" if item.size_ml else item.name),
             note=(line.note or "").strip() or None, quantity=line.quantity,
             unit_price=line.unit_price if line.unit_price is not None else item.unit_price))
-    quote.lines = lines
+    return lines
+
+
+@router.post("/properties/{property_id}/quotes", response_model=QuoteOut, status_code=201)
+async def create_quote(property_id: str, body: QuoteCreate, db: DB) -> QuoteOut:
+    await get_or_404(db, Property, property_id)
+    fy = fiscal_year(body.issued_on)
+    quote = Quote(property_id=property_id, issued_on=body.issued_on, fiscal_year=fy,
+                  quote_seq=await next_seq(db, "quote", fy), notes=(body.notes or "").strip() or None)
+    quote.lines = await quote_lines(db, body)
     db.add(quote)
+    await db.commit()
+    return await quote_out(db, quote)
+
+
+@router.put("/quotes/{quote_id}", response_model=QuoteOut)
+async def edit_quote(quote_id: str, body: QuoteCreate, db: DB) -> QuoteOut:
+    """Replace a quote's date, notes and lines. Its number stays. Once anything is on the bill the
+    lines are tied to those charges, so a quote that has been part billed can no longer be edited."""
+    quote = await open_quote(db, quote_id)
+    if await db.scalar(select(Charge.id).where(Charge.quote_line_id.in_([line.id for line in quote.lines])).limit(1)):
+        raise HTTPException(status_code=400, detail="Part of this quote is already on the bill, so it can no longer be edited")
+    if fiscal_year(body.issued_on) != quote.fiscal_year:
+        raise HTTPException(status_code=400, detail=f"The date must stay in the financial year {quote.fiscal_year}, which numbers this quote")
+    quote.issued_on = body.issued_on
+    quote.notes = (body.notes or "").strip() or None
+    for line in quote.lines:
+        await db.delete(line)
+    await db.flush()
+    quote.lines = await quote_lines(db, body)
     await db.commit()
     return await quote_out(db, quote)
 
