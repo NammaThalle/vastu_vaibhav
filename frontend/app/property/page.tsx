@@ -9,7 +9,7 @@ import {
 
 import { Empty, ErrorMessage, Loading, Section, StatusBadge } from "@/components/common"
 import {
-    DiscountDialog, EditChargeDialog, EditPropertyDialog, PaymentDialog, VisitDialog, VoidDialog,
+    DiscountDialog, EditChargeDialog, EditPropertyDialog, PaymentDialog, VisitDialog, VoidDialog, VoidManyDialog,
 } from "@/components/property/dialogs"
 import { DocumentDialog, type DocumentRequest } from "@/components/property/DocumentDialog"
 import { Documents } from "@/components/property/Documents"
@@ -28,6 +28,7 @@ type Open =
     | { kind: "discount" }
     | { kind: "editCharge"; charge: Charge }
     | { kind: "void"; target: { kind: "charge"; item: Charge } | { kind: "payment"; item: Payment } }
+    | { kind: "voidMany"; charges: Charge[] }
     | { kind: "editProperty" }
     | { kind: "document"; request: DocumentRequest }
     | null
@@ -103,12 +104,34 @@ function VisitCard({ visit, onEdit }: { visit: Visit; onEdit: () => void }) {
 }
 
 function ChargesCard({ charges, setOpen }: { charges: Charge[]; setOpen: (o: Open) => void }) {
-    const total = charges.filter((c) => !c.voided_at).reduce((sum, c) => sum + (c.kind === "discount" ? -c.amount : c.amount), 0)
+    const active = charges.filter((c) => !c.voided_at)
+    const total = active.reduce((sum, c) => sum + (c.kind === "discount" ? -c.amount : c.amount), 0)
+    // Ticking lines to cancel together; ids of lines that are cancelled since drop out by themselves.
+    const [selecting, setSelecting] = React.useState(false)
+    const [ticked, setTicked] = React.useState<Set<string>>(new Set())
+    const chosen = active.filter((c) => ticked.has(c.id))
+    const toggle = (id: string) => setTicked((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next })
+    const stopSelecting = () => { setSelecting(false); setTicked(new Set()) }
     return (
         <div className="glass-card">
+            {selecting && (
+                <div className="flex items-center gap-3 border-b px-3 py-2 text-sm">
+                    <button className="text-primary" onClick={() => setTicked(chosen.length === active.length ? new Set() : new Set(active.map((c) => c.id)))}>
+                        {chosen.length === active.length ? "Clear" : "Select all"}
+                    </button>
+                    <span className="text-muted-foreground">{chosen.length} selected</span>
+                    <Button size="sm" variant="destructive" className="ml-auto" disabled={chosen.length === 0}
+                        onClick={() => { setOpen({ kind: "voidMany", charges: chosen }); stopSelecting() }}>Cancel selected</Button>
+                    <Button size="sm" variant="ghost" onClick={stopSelecting}>Done</Button>
+                </div>
+            )}
             <ul className="divide-y">
                 {charges.map((charge) => (
                     <li key={charge.id} className={cn("flex items-center gap-2 px-3 py-2", charge.voided_at && "opacity-50")}>
+                        {selecting && !charge.voided_at && (
+                            <input type="checkbox" className="h-4 w-4 accent-primary" aria-label={`Select ${charge.description}`}
+                                checked={ticked.has(charge.id)} onChange={() => toggle(charge.id)} />
+                        )}
                         <div className="min-w-0 flex-1">
                             <div className={cn("text-sm", charge.voided_at && "line-through")}>
                                 {charge.description}
@@ -136,9 +159,14 @@ function ChargesCard({ charges, setOpen }: { charges: Charge[]; setOpen: (o: Ope
                 ))}
             </ul>
             {charges.length > 1 && (
-                <div className="flex justify-between border-t px-3 py-2 text-sm">
-                    <span className="text-muted-foreground">Day total</span>
-                    <span className="mr-10 font-semibold tabular-nums">{rupees(total)}</span>
+                <div className="flex items-center justify-between border-t px-3 py-2 text-sm">
+                    {!selecting && active.length > 1 ? (
+                        <button className="text-xs text-primary underline-offset-2 hover:underline" onClick={() => setSelecting(true)}>Select lines</button>
+                    ) : <span />}
+                    <span className="flex gap-3">
+                        <span className="text-muted-foreground">Day total</span>
+                        <span className="mr-10 font-semibold tabular-nums">{rupees(total)}</span>
+                    </span>
                 </div>
             )}
         </div>
@@ -301,6 +329,7 @@ function PropertyView({ id }: { id: string }) {
             {open?.kind === "discount" && <DiscountDialog open onOpenChange={close} propertyId={p.id} />}
             {open?.kind === "editCharge" && <EditChargeDialog open onOpenChange={close} charge={open.charge} />}
             {open?.kind === "void" && <VoidDialog open onOpenChange={close} target={open.target} />}
+            {open?.kind === "voidMany" && <VoidManyDialog open onOpenChange={close} charges={open.charges} />}
             {open?.kind === "editProperty" && <EditPropertyDialog open onOpenChange={close} property={p} />}
             {open?.kind === "document" && <DocumentDialog request={open.request} onOpenChange={close} />}
         </>
