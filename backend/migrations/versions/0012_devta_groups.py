@@ -5,6 +5,7 @@ Revises: 0011
 Create Date: 2026-12-07 14:10:00
 
 """
+import re
 from typing import Sequence, Union
 from uuid import uuid4
 
@@ -20,10 +21,16 @@ depends_on: Union[str, Sequence[str], None] = None
 GOLDEN = ("Golden Devata Balancers", ["N8", "E1", "W1", "S8"])        # Diti, Shikhi, Pitra, Mrigha
 MAJOR = ("Major Devata Balancers", ["BRAHMA", "BHUDHAR", "AARYAMA", "VIVASWAN", "MITRA"])
 REST = "Devta Balancers"
+CODE = re.compile(r"\(([NESW]\d{1,2})\)")   # "SOMA Devta (N5) Balancer"
 
 
 def upgrade() -> None:
     bind = op.get_bind()
+    # Devtas added in the app after migration 0011 have their zone code in the name only.
+    for item_id, name in bind.execute(sa.text("SELECT id, name FROM catalog_items WHERE code IS NULL")).all():
+        found = CODE.search(name)
+        if found:
+            bind.execute(sa.text("UPDATE catalog_items SET code = :c WHERE id = :id"), {"c": found.group(1), "id": item_id})
     rest = bind.execute(sa.text("SELECT id, position FROM catalog_groups WHERE name = :n"), {"n": REST}).first()
     if rest is None:
         return
