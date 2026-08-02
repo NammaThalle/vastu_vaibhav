@@ -18,12 +18,12 @@ type Tab = "remedy" | "service" | "other"
 
 /** Catalog items grouped by name, so a remedy shows once with its 5ml/15ml choices.
  *  A remedy without a size is sold per piece. */
-type Group = { name: string; bySize: Map<number | null, CatalogItem>; group_id: string | null }
+type Group = { name: string; bySize: Map<number | null, CatalogItem>; group_id: string | null; code: string | null }
 
 function groupItems(items: CatalogItem[], kind: "remedy" | "service"): Group[] {
     const groups = new Map<string, Group>()
     for (const item of items.filter((i) => i.kind === kind)) {
-        const group = groups.get(item.name) ?? { name: item.name, bySize: new Map(), group_id: item.group_id ?? null }
+        const group = groups.get(item.name) ?? { name: item.name, bySize: new Map(), group_id: item.group_id ?? null, code: item.code ?? null }
         group.bySize.set(item.size_ml, item)
         groups.set(item.name, group)
     }
