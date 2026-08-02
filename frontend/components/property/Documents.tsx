@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils"
 type Open =
     | { kind: "bill" }
     | { kind: "quote" }
+    | { kind: "editQuote"; quote: Quote }
     | { kind: "approve"; quote: Quote }
     | { kind: "accept"; quote: Quote }
     | { kind: "summary" }
@@ -240,6 +241,7 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                             <Menu items={[
                                 { label: "Share or print", onSelect: () => showDocument(quotePdf(quote)) },
                                 { label: "Detailed list (for installing)", onSelect: () => showDocument(detailed(quotePdf(quote))) },
+                                ...(["open", "approved"].includes(quote.status) ? [{ label: "Edit", onSelect: () => setOpen({ kind: "editQuote", quote }) }] : []),
                                 ...(quote.status === "open" ? [{ label: "Mark approved", onSelect: () => setOpen({ kind: "approve", quote }) }] : []),
                                 ...(["open", "approved", "part_billed"].includes(quote.status) ? [
                                     { label: "Installed: add to bill", onSelect: () => setOpen({ kind: "accept", quote }) },
@@ -259,6 +261,7 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                     onDone={(bill) => showDocument(billPdf(bill, property.client.name))} />
             )}
             {open?.kind === "quote" && <ItemsDialog open onOpenChange={close} propertyId={property.id} mode="quote" />}
+            {open?.kind === "editQuote" && <ItemsDialog open onOpenChange={close} propertyId={property.id} editing={open.quote} />}
             {open?.kind === "approve" && <ApproveQuoteDialog quote={open.quote} onOpenChange={close} />}
             {open?.kind === "accept" && <AcceptQuoteDialog quote={open.quote} onOpenChange={close} />}
             {open?.kind === "summary" && <SummaryDialog open onOpenChange={close} property={property} />}

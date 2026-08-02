@@ -780,6 +780,31 @@
         "title": "ChargesCreate",
         "type": "object"
       },
+      "ChargesVoid": {
+        "properties": {
+          "charge_ids": {
+            "description": "The lines to cancel, all with the one reason",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Charge Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "charge_ids"
+        ],
+        "title": "ChargesVoid",
+        "type": "object"
+      },
       "ClientCreate": {
         "properties": {
           "name": {
@@ -4620,6 +4645,57 @@
         ]
       }
     },
+    "/api/v1/charges/void": {
+      "post": {
+        "description": "Cancel several lines at once, e.g. everything entered on one day by mistake.",
+        "operationId": "void_charges_api_v1_charges_void_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChargesVoid"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChargeOut"
+                  },
+                  "title": "Response Void Charges Api V1 Charges Void Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Void Charges",
+        "tags": [
+          "properties"
+        ]
+      }
+    },
     "/api/v1/charges/{charge_id}": {
       "patch": {
         "operationId": "update_charge_api_v1_charges__charge_id__patch",
@@ -5762,6 +5838,64 @@
         "summary": "Add Visit",
         "tags": [
           "properties"
+        ]
+      }
+    },
+    "/api/v1/quotes/{quote_id}": {
+      "put": {
+        "description": "Replace a quote's date, notes and lines. Its number stays. Once anything is on the bill the\nlines are tied to those charges, so a quote that has been part billed can no longer be edited.",
+        "operationId": "edit_quote_api_v1_quotes__quote_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quote_id",
+            "required": true,
+            "schema": {
+              "title": "Quote Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Edit Quote",
+        "tags": [
+          "documents"
         ]
       }
     },

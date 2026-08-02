@@ -246,6 +246,27 @@ export function VoidDialog({ target, ...props }: DialogProps & { target: VoidTar
     )
 }
 
+/** Cancel several charges at once, with one reason, e.g. a day's lines entered by mistake. */
+export function VoidManyDialog({ charges, ...props }: DialogProps & { charges: Charge[] }) {
+    const [reason, setReason] = React.useState("")
+    const save = useAction(
+        () => unwrap(api.POST("/api/v1/charges/void", { body: { charge_ids: charges.map((c) => c.id), reason } })),
+        `${charges.length} lines cancelled`,
+    )
+    return (
+        <FormDialog {...props} title={`Cancel ${charges.length} lines?`}
+            description="They stay in the history, crossed out, and no longer count in the balance or in stock."
+            submitLabel={`Cancel ${charges.length} lines`} destructive busy={save.isPending} onSubmit={() => save.mutateAsync(undefined)}>
+            <ul className="max-h-40 space-y-0.5 overflow-y-auto text-sm text-muted-foreground">
+                {charges.map((c) => <li key={c.id} className="truncate">{c.quantity > 1 ? `${c.quantity} x ` : ""}{c.description}</li>)}
+            </ul>
+            <Field label="Why?">
+                <Input required autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. entered as installed by mistake" />
+            </Field>
+        </FormDialog>
+    )
+}
+
 /** The written summary at the top of the consultation report. */
 export function SummaryDialog({ property, ...props }: DialogProps & { property: PropertyDetail }) {
     const [text, setText] = React.useState(property.recommendations ?? "")

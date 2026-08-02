@@ -10,6 +10,10 @@ class VoidRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=300)
 
 
+class ChargesVoid(VoidRequest):
+    charge_ids: list[str] = Field(min_length=1, description="The lines to cancel, all with the one reason")
+
+
 # Visits
 
 class VisitCreate(BaseModel):

@@ -134,6 +134,47 @@ async def test_quote_decline(api):
     assert detail["summary"]["billed"] == 0 and detail["quotes"][0]["status"] == "declined"
 
 
+async def test_quote_edit(api):
+    pid = (await new_client(api))["properties"][0]["id"]
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    door = await catalog_item(api, "Door Blocker", 5)
+    quote = (await api.post(f"/api/v1/properties/{pid}/quotes", json={
+        "issued_on": "2026-11-20", "lines": [{"catalog_item_id": toilet["id"], "quantity": 2}]})).json()
+
+    edited = await api.put(f"/api/v1/quotes/{quote['id']}", json={
+        "issued_on": "2026-11-22", "notes": "Valid for 30 days", "lines": [
+            {"catalog_item_id": toilet["id"], "quantity": 1, "unit_price": 1200},
+            {"catalog_item_id": door["id"], "quantity": 3, "note": "Main door"}]})
+    body = edited.json()
+    assert edited.status_code == 200
+    assert (body["quote_no"], body["issued_on"], body["notes"], body["total"]) == (quote["quote_no"], "2026-11-22", "Valid for 30 days", 5700)
+    assert [(l["description"], l["note"], l["unit_price"]) for l in body["lines"]] == [
+        ("Toilet Blocker (5ml)", None, 1200), ("Door Blocker (5ml)", "Main door", 1500)]
+
+    # The financial year numbers the quote, so the date cannot leave it.
+    assert (await api.put(f"/api/v1/quotes/{quote['id']}", json={
+        "issued_on": "2027-04-02", "lines": [{"catalog_item_id": toilet["id"]}]})).status_code == 400
+
+    # Once part of it is on the bill it is no longer editable.
+    await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-25", "lines": [
+        {"quote_line_id": body["lines"][0]["id"], "quantity": 1}]})
+    locked = await api.put(f"/api/v1/quotes/{quote['id']}", json={
+        "issued_on": "2026-11-22", "lines": [{"catalog_item_id": toilet["id"]}]})
+    assert locked.status_code == 400 and "no longer be edited" in locked.json()["detail"]
+
+
+async def test_cancel_several_charges_at_once(api):
+    pid = await billed_property(api)
+    charges = (await api.get(f"/api/v1/properties/{pid}")).json()["charges"]
+    ids = [c["id"] for c in charges]
+    done = await api.post("/api/v1/charges/void", json={"charge_ids": ids, "reason": "Entered by mistake"})
+    assert done.status_code == 200 and all(c["void_reason"] == "Entered by mistake" for c in done.json())
+    assert (await api.get(f"/api/v1/properties/{pid}")).json()["summary"]["billed"] == 0
+    again = await api.post("/api/v1/charges/void", json={"charge_ids": ids, "reason": "Twice"})
+    assert again.status_code == 400
+    assert (await api.post("/api/v1/charges/void", json={"charge_ids": ["nope"], "reason": "x"})).status_code == 404
+
+
 async def test_report_pdf(api):
     pid = await billed_property(api)
     await api.post(f"/api/v1/properties/{pid}/visits", json={
@@ -203,7 +244,8 @@ def test_grouped_items_print_as_one_line():
 
 async def test_catalog_groups(api):
     groups = (await api.get("/api/v1/catalog/groups")).json()
-    assert [(g["name"], g["printed_name"]) for g in groups][:2] == [
+    assert [(g["name"], g["printed_name"]) for g in groups][:4] == [
+        ("Golden Devata Balancers", "Devta Balancer"), ("Major Devata Balancers", "Devta Balancer"),
         ("Devta Balancers", "Devta Balancer"), ("Direction Balancers", "Direction Balancer")]
     yantras = (await api.post("/api/v1/catalog/groups", json={"name": "Pyramids", "printed_name": "Vastu Pyramid"})).json()
     assert (yantras["printed_name"], yantras["position"]) == ("Vastu Pyramid", len(groups) + 1)
