@@ -175,6 +175,48 @@ async def test_cancel_several_charges_at_once(api):
     assert (await api.post("/api/v1/charges/void", json={"charge_ids": ["nope"], "reason": "x"})).status_code == 404
 
 
+async def test_quote_advance_schedule_and_payments(api):
+    pid = (await new_client(api))["properties"][0]["id"]
+    other = (await new_client(api, "Someone Else"))["properties"][0]["id"]
+    toilet = await catalog_item(api, "Toilet Blocker", 5)
+    quote = (await api.post(f"/api/v1/properties/{pid}/quotes", json={"issued_on": "2026-11-20", "lines": [
+        {"catalog_item_id": toilet["id"], "quantity": 7}, {"kind": "discount", "description": "BNI", "unit_price": 501}]})).json()
+    assert quote["total"] == 9999
+    # 50% and 20% are rounded, the last stage takes the rest, so they add up exactly.
+    assert [(s["percent"], s["amount"]) for s in quote["schedule"]] == [(50, 5000), (20, 2000), (30, 2999)]
+    assert (quote["received"], quote["due_now"], quote["due_label"]) == (0, 5000, "Advance to confirm the order")
+
+    # A part payment leaves the rest of the advance due.
+    first = await api.post(f"/api/v1/properties/{pid}/payments", json={
+        "amount": 2000, "method": "upi", "paid_on": "2026-11-21", "quote_id": quote["id"]})
+    assert first.status_code == 201 and first.json()["quote_id"] == quote["id"]
+    shown = (await api.get(f"/api/v1/properties/{pid}")).json()["quotes"][0]
+    assert (shown["received"], shown["due_now"]) == (2000, 3000)
+
+    # A payment not marked for the quote does not count towards it, and it must belong to this property.
+    await api.post(f"/api/v1/properties/{pid}/payments", json={"amount": 500, "method": "cash", "paid_on": "2026-11-21"})
+    assert (await api.get(f"/api/v1/properties/{pid}")).json()["quotes"][0]["received"] == 2000
+    wrong = await api.post(f"/api/v1/properties/{other}/payments", json={
+        "amount": 100, "method": "upi", "paid_on": "2026-11-21", "quote_id": quote["id"]})
+    assert wrong.status_code == 400
+
+    # An earlier payment can be marked afterwards, and the quote's stages move with its progress.
+    loose = (await api.get(f"/api/v1/properties/{pid}")).json()["payments"]
+    cash = next(p for p in loose if p["amount"] == 500)
+    await api.patch(f"/api/v1/payments/{cash['id']}", json={"quote_id": quote["id"]})
+    await api.post(f"/api/v1/quotes/{quote['id']}/approve", json={"approved_on": "2026-11-22"})
+    await api.post(f"/api/v1/quotes/{quote['id']}/accept", json={"charge_date": "2026-11-25", "lines": [
+        {"quote_line_id": quote["lines"][0]["id"], "quantity": 3}]})
+    started = (await api.get(f"/api/v1/properties/{pid}")).json()["quotes"][0]
+    assert (started["status"], started["received"], started["due_now"], started["due_label"]) == (
+        "part_billed", 2500, 4500, "Before installation")
+
+    # Cancelling a payment takes it off again; the PDF prints the schedule.
+    await api.post(f"/api/v1/payments/{first.json()['id']}/void", json={"reason": "Bounced"})
+    assert (await api.get(f"/api/v1/properties/{pid}")).json()["quotes"][0]["received"] == 500
+    assert is_pdf(await api.get(f"/api/v1/quotes/{quote['id']}/pdf"))
+
+
 async def test_report_pdf(api):
     pid = await billed_property(api)
     await api.post(f"/api/v1/properties/{pid}/visits", json={
