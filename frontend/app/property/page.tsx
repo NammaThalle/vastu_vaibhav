@@ -184,6 +184,7 @@ function PaymentCard({ payment, setOpen }: { payment: Payment; setOpen: (o: Open
                 <div className="text-xs text-muted-foreground">
                     Receipt {payment.receipt_no}
                     {payment.reference && ` · ${payment.reference}`}
+                    {payment.quote_id && " · Advance for a quote"}
                     {payment.voided_at && ` · Cancelled: ${payment.void_reason}`}
                 </div>
             </div>
@@ -325,7 +326,7 @@ function PropertyView({ id }: { id: string }) {
 
             {open?.kind === "visit" && <VisitDialog open onOpenChange={close} propertyId={p.id} visit={open.visit} />}
             {open?.kind === "items" && <ItemsDialog open onOpenChange={close} propertyId={p.id} />}
-            {open?.kind === "payment" && <PaymentDialog open onOpenChange={close} propertyId={p.id} balance={balance} payment={open.payment} />}
+            {open?.kind === "payment" && <PaymentDialog open onOpenChange={close} propertyId={p.id} balance={balance} payment={open.payment} quotes={p.quotes} />}
             {open?.kind === "discount" && <DiscountDialog open onOpenChange={close} propertyId={p.id} />}
             {open?.kind === "editCharge" && <EditChargeDialog open onOpenChange={close} charge={open.charge} />}
             {open?.kind === "void" && <VoidDialog open onOpenChange={close} target={open.target} />}
