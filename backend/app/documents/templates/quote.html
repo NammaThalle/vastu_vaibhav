@@ -31,4 +31,20 @@
     <div class="due clear"><span class="label">Total</span><span class="amount">{{ quote.total | rupees }}</span></div>
   </div>
 </div>
+{% if schedule %}
+<div class="schedule">
+  <h3>Payment schedule</h3>
+  <table class="lines">
+    <tbody>
+    {% for stage in schedule %}
+    <tr>
+      <td>{{ stage.label }}</td>
+      <td class="num">{{ stage.percent }}%</td>
+      <td class="num">{{ stage.amount | rupees }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 {% endblock %}

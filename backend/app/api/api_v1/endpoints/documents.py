@@ -17,6 +17,7 @@ from app.schemas.documents import BillCreate, BillOut, QuoteAccept, QuoteApprove
 from app.schemas.ledger import VoidRequest
 from app.services.ledger import today
 from app.services.numbering import fiscal_year, next_seq
+from app.services.payment_schedule import schedule
 
 router = APIRouter()
 
@@ -252,7 +253,8 @@ async def quote_pdf(quote_id: str, db: DB, detail: bool = False) -> Response:
     prop, client = await property_and_client(db, quote.property_id)
     names = {} if detail else await printed_names(db)
     lines = printed_lines(quote.lines, lambda line: names.get(line.catalog_item_id))
-    pdf = await run_in_threadpool(render_pdf, "quote.html", quote=quote, lines=lines, client=client, prop=prop)
+    pdf = await run_in_threadpool(render_pdf, "quote.html", quote=quote, lines=lines, client=client, prop=prop,
+                                 schedule=schedule(quote.total) if quote.total > 0 else [])
     return pdf_response(pdf, f"Quote {quote.quote_no} {client.name}")
 
 

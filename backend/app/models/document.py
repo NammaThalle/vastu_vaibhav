@@ -9,6 +9,7 @@ from app.models.enums import ChargeKind, db_enum
 
 if TYPE_CHECKING:
     from app.models.charge import Charge
+    from app.models.payment import Payment
 
 
 class LineFields:
@@ -106,10 +107,17 @@ class Quote(IdMixin, TimestampMixin, Base):
     void_reason: Mapped[str | None] = mapped_column(String(300))
 
     lines: Mapped[list["QuoteLine"]] = relationship(order_by="QuoteLine.position", lazy="selectin")
+    # Payments marked as advances for this quote, voided ones included; only the others count.
+    payments: Mapped[list["Payment"]] = relationship(
+        "Payment", primaryjoin="Quote.id == Payment.quote_id", viewonly=True, lazy="selectin")
 
     @property
     def quote_no(self) -> str:
         return f"Q/{self.fiscal_year}/{self.quote_seq:04d}"
+
+    @property
+    def received(self) -> int:
+        return sum(p.amount for p in self.payments if p.voided_at is None)
 
     @property
     def fully_billed(self) -> bool:

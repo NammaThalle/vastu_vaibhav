@@ -20,6 +20,8 @@ class Payment(IdMixin, TimestampMixin, Base):
     )
 
     property_id: Mapped[str] = mapped_column(ForeignKey("properties.id", ondelete="RESTRICT"), index=True)
+    # The quote this money is an advance for. It is an ordinary payment on the property either way.
+    quote_id: Mapped[str | None] = mapped_column(ForeignKey("quotes.id", ondelete="RESTRICT"), index=True)
     amount: Mapped[int] = mapped_column(Integer)
     method: Mapped[PaymentMethod] = mapped_column(db_enum(PaymentMethod, "payment_method"))
     paid_on: Mapped[date] = mapped_column(Date, index=True)

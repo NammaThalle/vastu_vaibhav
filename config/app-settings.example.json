@@ -17,6 +17,13 @@
     "upiId": "",
     "taxRate": 0
   },
+  "quote": {
+    "paymentSchedule": [
+      { "label": "Advance to confirm the order", "percent": 50 },
+      { "label": "Before installation", "percent": 20 },
+      { "label": "After installation", "percent": 30 }
+    ]
+  },
   "invoice": {
     "logoInitial": "V",
     "logoFile": "",

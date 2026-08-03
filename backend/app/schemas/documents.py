@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from app.models.enums import ChargeKind
 from app.schemas.common import ORMModel
 from app.schemas.ledger import ChargeLine
+from app.services.payment_schedule import due_stages, schedule
 
 
 class BillCreate(BaseModel):
@@ -66,6 +67,12 @@ class QuoteLineOut(ORMModel):
     left_to_bill: int = Field(description="Pieces still to install for an item; rupees still to give for a discount")
 
 
+class ScheduleStage(BaseModel):
+    label: str
+    percent: int
+    amount: int
+
+
 class QuoteOut(ORMModel):
     id: str
     property_id: str
@@ -79,6 +86,10 @@ class QuoteOut(ORMModel):
     voided_at: datetime | None
     void_reason: str | None
     lines: list[QuoteLineOut]
+    schedule: list[ScheduleStage] = Field(description="What share of the total is asked for when")
+    received: int = Field(description="Payments marked as advances for this quote")
+    due_now: int = Field(description="What should have been received by this stage and has not been")
+    due_label: str | None = Field(description="The stage the amount due belongs to")
 
     @classmethod
     def of(cls, quote) -> "QuoteOut":
@@ -88,5 +99,10 @@ class QuoteOut(ORMModel):
                   QuoteStatus.APPROVED if quote.approved_on else QuoteStatus.OPEN)
         fields = ("id", "property_id", "quote_no", "issued_on", "notes", "total",
                   "approved_on", "accepted_at", "voided_at", "void_reason")
+        stages = schedule(quote.total)
+        counted = due_stages(status.value, len(stages))
+        due = max(0, sum(s.amount for s in stages[:counted]) - quote.received)
         return cls(**{f: getattr(quote, f) for f in fields}, status=status,
-                   lines=[QuoteLineOut.model_validate(line) for line in quote.lines])
+                   lines=[QuoteLineOut.model_validate(line) for line in quote.lines],
+                   schedule=[ScheduleStage(label=s.label, percent=s.percent, amount=s.amount) for s in stages],
+                   received=quote.received, due_now=due, due_label=stages[counted - 1].label if due else None)

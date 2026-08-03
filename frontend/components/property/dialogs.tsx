@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import {
     api, unwrap, type Bill, type Charge, type Payment, type PaymentMethod, type PropertyDetail, type Quote, type Visit,
 } from "@/lib/api/client"
-import { PAYMENT_METHODS, todayIso } from "@/lib/format"
+import { PAYMENT_METHODS, rupees, todayIso } from "@/lib/format"
 import { useAction } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -87,14 +87,25 @@ export function VisitDialog({ propertyId, visit, ...props }: DialogProps & { pro
     )
 }
 
-export function PaymentDialog({ propertyId, balance, payment, ...props }: DialogProps & { propertyId: string; balance: number; payment?: Payment }) {
+/** Quotes a payment can be an advance for: the ones still going ahead, and the one it is already marked for. */
+export function PaymentDialog({ propertyId, balance, payment, quotes, ...props }: DialogProps & {
+    propertyId: string; balance: number; payment?: Payment; quotes: Quote[]
+}) {
+    const choices = quotes.filter((q) => ["open", "approved", "part_billed"].includes(q.status) || q.id === payment?.quote_id)
+    // A new payment for a property with one quote still owed an advance is taken to be that advance.
+    const owed = choices.filter((q) => q.due_now > 0)
+    const suggested = !payment && owed.length === 1 ? owed[0] : null
     const [values, setValues] = React.useState({
-        amount: String(payment?.amount ?? (balance > 0 ? balance : "")),
+        amount: String(payment?.amount ?? suggested?.due_now ?? (balance > 0 ? balance : "")),
         method: payment?.method ?? ("upi" as PaymentMethod),
         paid_on: payment?.paid_on ?? todayIso(),
         reference: payment?.reference ?? "",
+        quote_id: payment?.quote_id ?? suggested?.id ?? "",
     })
-    const body = { amount: Number(values.amount), method: values.method, paid_on: values.paid_on, reference: values.reference.trim() || null }
+    const body = {
+        amount: Number(values.amount), method: values.method, paid_on: values.paid_on, reference: values.reference.trim() || null,
+        quote_id: values.quote_id || null,
+    }
     const save = useAction(
         () =>
             payment
@@ -121,6 +132,21 @@ export function PaymentDialog({ propertyId, balance, payment, ...props }: Dialog
                     </button>
                 ))}
             </div>
+            {choices.length > 0 && (
+                <Field label="This payment is" hint="An advance counts towards the quote's payment schedule. It is still money received on the property.">
+                    <div className="grid gap-2">
+                        {[{ id: "", text: "Not an advance for a quote" }, ...choices.map((q) => ({
+                            id: q.id, text: `Advance for quote ${q.quote_no}${q.due_now > 0 ? ` (${rupees(q.due_now)} due)` : ""}`,
+                        }))].map((choice) => (
+                            <button key={choice.id} type="button" onClick={() => setValues({ ...values, quote_id: choice.id })}
+                                className={cn("min-h-11 rounded-md border px-3 text-left text-sm font-medium",
+                                    values.quote_id === choice.id ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}>
+                                {choice.text}
+                            </button>
+                        ))}
+                    </div>
+                </Field>
+            )}
             <Field label="Date">
                 <Input type="date" required value={values.paid_on} onChange={(e) => setValues({ ...values, paid_on: e.target.value })} />
             </Field>

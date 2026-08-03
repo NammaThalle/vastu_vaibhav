@@ -1560,6 +1560,11 @@ export interface components {
              * Format: date
              */
             paid_on: string;
+            /**
+             * Quote Id
+             * @description The quote this is an advance for
+             */
+            quote_id?: string | null;
             /** Reference */
             reference?: string | null;
         };
@@ -1582,6 +1587,8 @@ export interface components {
             paid_on: string;
             /** Property Id */
             property_id: string;
+            /** Quote Id */
+            quote_id: string | null;
             /** Receipt No */
             receipt_no: string;
             /** Reference */
@@ -1598,6 +1605,8 @@ export interface components {
             method?: components["schemas"]["PaymentMethod"] | null;
             /** Paid On */
             paid_on?: string | null;
+            /** Quote Id */
+            quote_id?: string | null;
             /** Reference */
             reference?: string | null;
         };
@@ -1897,6 +1906,16 @@ export interface components {
             accepted_at: string | null;
             /** Approved On */
             approved_on: string | null;
+            /**
+             * Due Label
+             * @description The stage the amount due belongs to
+             */
+            due_label: string | null;
+            /**
+             * Due Now
+             * @description What should have been received by this stage and has not been
+             */
+            due_now: number;
             /** Id */
             id: string;
             /**
@@ -1912,6 +1931,16 @@ export interface components {
             property_id: string;
             /** Quote No */
             quote_no: string;
+            /**
+             * Received
+             * @description Payments marked as advances for this quote
+             */
+            received: number;
+            /**
+             * Schedule
+             * @description What share of the total is asked for when
+             */
+            schedule: components["schemas"]["ScheduleStage"][];
             status: components["schemas"]["QuoteStatus"];
             /** Total */
             total: number;
@@ -1967,6 +1996,15 @@ export interface components {
             totals: {
                 [key: string]: unknown;
             };
+        };
+        /** ScheduleStage */
+        ScheduleStage: {
+            /** Amount */
+            amount: number;
+            /** Label */
+            label: string;
+            /** Percent */
+            percent: number;
         };
         /** StockAdjustmentCreate */
         StockAdjustmentCreate: {

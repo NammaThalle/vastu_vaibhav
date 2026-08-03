@@ -237,6 +237,12 @@ export function Documents({ property, showDocument }: { property: PropertyDetail
                                     {quote.status === "approved" && quote.approved_on && ` · approved ${shortDate(quote.approved_on)}`}
                                     {quote.void_reason && ` · ${quote.void_reason}`}
                                 </div>
+                                {["open", "approved", "part_billed"].includes(quote.status) && (
+                                    <div className={cn("text-xs", quote.due_now > 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400")}>
+                                        {quote.received > 0 ? `${rupees(quote.received)} received` : "No advance received"}
+                                        {quote.due_now > 0 ? ` · ${rupees(quote.due_now)} due: ${quote.due_label}` : " · nothing due yet"}
+                                    </div>
+                                )}
                             </button>
                             <Menu items={[
                                 { label: "Share or print", onSelect: () => showDocument(quotePdf(quote)) },

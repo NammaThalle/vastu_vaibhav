@@ -158,9 +158,21 @@ async def void_charges(body: ChargesVoid, db: DB) -> list[Charge]:
 
 # Payments
 
+async def check_quote(db: DB, property_id: str, quote_id: str | None) -> None:
+    """A payment can only be an advance for a quote on its own property."""
+    if quote_id is None:
+        return
+    quote = await get_or_404(db, Quote, quote_id)
+    if quote.property_id != property_id:
+        raise HTTPException(status_code=400, detail="That quote belongs to another property")
+    if quote.voided_at:
+        raise HTTPException(status_code=400, detail="That quote was declined")
+
+
 @router.post("/properties/{property_id}/payments", response_model=PaymentOut, status_code=201)
 async def add_payment(property_id: str, body: PaymentCreate, db: DB) -> Payment:
     await get_or_404(db, Property, property_id)
+    await check_quote(db, property_id, body.quote_id)
     fy = fiscal_year(body.paid_on)
     payment = Payment(property_id=property_id, fiscal_year=fy,
                       receipt_seq=await next_receipt_seq(db, fy), **body.model_dump())
@@ -176,6 +188,7 @@ async def update_payment(payment_id: str, body: PaymentUpdate, db: DB) -> Paymen
     payment = await get_or_404(db, Payment, payment_id)
     if payment.voided_at:
         raise HTTPException(status_code=400, detail="A voided payment cannot be edited")
+    await check_quote(db, payment.property_id, body.quote_id)
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(payment, field, value)
     await db.commit()

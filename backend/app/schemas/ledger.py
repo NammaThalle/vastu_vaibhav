@@ -92,6 +92,7 @@ class PaymentCreate(BaseModel):
     method: PaymentMethod
     paid_on: date
     reference: str | None = Field(default=None, max_length=300)
+    quote_id: str | None = Field(default=None, description="The quote this is an advance for")
 
 
 class PaymentUpdate(BaseModel):
@@ -99,6 +100,7 @@ class PaymentUpdate(BaseModel):
     method: PaymentMethod | None = None
     paid_on: date | None = None
     reference: str | None = Field(default=None, max_length=300)
+    quote_id: str | None = None
 
 
 class PaymentOut(ORMModel):
@@ -108,6 +110,7 @@ class PaymentOut(ORMModel):
     method: PaymentMethod
     paid_on: date
     reference: str | None
+    quote_id: str | None
     receipt_no: str
     voided_at: datetime | None
     void_reason: str | None
