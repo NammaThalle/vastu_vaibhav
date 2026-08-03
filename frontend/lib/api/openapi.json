@@ -1656,6 +1656,18 @@
             "title": "Paid On",
             "type": "string"
           },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The quote this is an advance for",
+            "title": "Quote Id"
+          },
           "reference": {
             "anyOf": [
               {
@@ -1709,6 +1721,17 @@
             "title": "Property Id",
             "type": "string"
           },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
           "receipt_no": {
             "title": "Receipt No",
             "type": "string"
@@ -1755,6 +1778,7 @@
           "method",
           "paid_on",
           "reference",
+          "quote_id",
           "receipt_no",
           "voided_at",
           "void_reason"
@@ -1798,6 +1822,17 @@
               }
             ],
             "title": "Paid On"
+          },
+          "quote_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
           },
           "reference": {
             "anyOf": [
@@ -2708,6 +2743,23 @@
             ],
             "title": "Approved On"
           },
+          "due_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stage the amount due belongs to",
+            "title": "Due Label"
+          },
+          "due_now": {
+            "description": "What should have been received by this stage and has not been",
+            "title": "Due Now",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2742,6 +2794,19 @@
           "quote_no": {
             "title": "Quote No",
             "type": "string"
+          },
+          "received": {
+            "description": "Payments marked as advances for this quote",
+            "title": "Received",
+            "type": "integer"
+          },
+          "schedule": {
+            "description": "What share of the total is asked for when",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleStage"
+            },
+            "title": "Schedule",
+            "type": "array"
           },
           "status": {
             "$ref": "#/components/schemas/QuoteStatus"
@@ -2786,7 +2851,11 @@
           "accepted_at",
           "voided_at",
           "void_reason",
-          "lines"
+          "lines",
+          "schedule",
+          "received",
+          "due_now",
+          "due_label"
         ],
         "title": "QuoteOut",
         "type": "object"
@@ -2894,6 +2963,29 @@
           "notes"
         ],
         "title": "ReportOut",
+        "type": "object"
+      },
+      "ScheduleStage": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "percent",
+          "amount"
+        ],
+        "title": "ScheduleStage",
         "type": "object"
       },
       "StockAdjustmentCreate": {
