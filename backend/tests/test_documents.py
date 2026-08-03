@@ -325,3 +325,21 @@ async def test_report_names_devtas_by_code_one_line_per_place(api):
     assert [(r["name"], r["note"], r["quantity"]) for r in captured["remedies"]] == [
         ("Devta Balancer E1 (5ml)", "Kitchen", 1), ("Devta Balancer E1 (5ml)", "Bedroom", 1),
         ("Toilet Blocker (5ml)", "Both toilets", 2)]
+
+
+async def test_wheel_lists_every_position_with_its_remedy(api):
+    wheel = (await api.get("/api/v1/devtas")).json()
+    assert [p["ring"] for p in wheel].count("outer") == 32 and len(wheel) == 45
+    by_key = {p["key"]: p for p in wheel}
+    # The outer padas run clockwise from North, 11.25 degrees each; E4 is Mahendra, East.
+    assert (by_key["N5"]["start"], by_key["E4"]["name"], by_key["E4"]["direction"]) == (0, "Mahendra", "East")
+    assert by_key["N4"]["end"] == 360 and by_key["E2"]["direction"] == "East of North East"
+    # A catalog Devta is found by its code, and the inner ones by name; one without a catalog item has none.
+    shikhi = await api.post("/api/v1/catalog", json={"kind": "remedy", "name": "SHIKHI Devta (E1) Balancer",
+                                                     "size_ml": 5, "unit_price": 1500, "code": "E1"})
+    assert shikhi.status_code == 201
+    await api.post("/api/v1/catalog", json={"kind": "remedy", "name": "BRAHMA Devta Balancer", "size_ml": 5, "unit_price": 1500})
+    wheel = {p["key"]: p for p in (await api.get("/api/v1/devtas")).json()}
+    assert [(i["name"], i["unit_price"]) for i in wheel["E1"]["items"]] == [("SHIKHI Devta (E1) Balancer", 1500)]
+    assert [i["name"] for i in wheel["BRAHMA"]["items"]] == ["BRAHMA Devta Balancer"]
+    assert wheel["E2"]["items"] == [] or all("E2" in i["name"] for i in wheel["E2"]["items"])
