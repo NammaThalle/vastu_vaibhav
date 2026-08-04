@@ -37,9 +37,9 @@ function sector(r0: number, r1: number, a0: number, a1: number) {
 
 const middle = (p: DevtaPosition) => (p.end <= p.start ? (p.start + p.end + 360) / 2 : (p.start + p.end) / 2) % 360
 
-/** Name along the radius, turned over on the lower half so it always reads left to right. */
+/** Name along the radius, turned over on the left half so it always reads left to right. */
 function radialLabel(r: number, deg: number) {
-    const flip = deg > 90 && deg < 270
+    const flip = deg > 180
     return `translate(${point(r, deg)}) rotate(${flip ? deg + 90 : deg - 90})`
 }
 
