@@ -316,8 +316,36 @@
   animation: pop-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
+/* Vastu wheel: a faint ring and light sweep that turn slowly, a halo behind Brahma, and a pulse on the chosen position. */
+@keyframes wheel-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes wheel-halo {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.22); opacity: 0; }
+}
+@keyframes wheel-pulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+@keyframes wheel-ping {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(4); opacity: 0; }
+}
+@keyframes wheel-in {
+  from { opacity: 0; transform: rotate(-14deg) scale(0.94); }
+  to { opacity: 1; transform: rotate(0) scale(1); }
+}
+.wheel-spin { transform-origin: 200px 200px; animation: wheel-turn 140s linear infinite; }
+.wheel-sweep { transform-origin: 200px 200px; opacity: 0.5; animation: wheel-turn 18s linear infinite; }
+.wheel-halo { transform-origin: 200px 200px; animation: wheel-halo 4.5s ease-in-out infinite; }
+.wheel-pulse { animation: wheel-pulse 2.4s ease-in-out infinite; }
+.wheel-ping { transform-box: fill-box; transform-origin: center; animation: wheel-ping 1.8s ease-out infinite; }
+.wheel-in { transform-origin: 200px 200px; animation: wheel-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--d, 0s); }
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-breathing, .animate-breathing-brand, .animate-drift, .animate-drift-slow, .animate-spin-slow, .animate-pop-in {
+  .animate-breathing, .animate-breathing-brand, .animate-drift, .animate-drift-slow, .animate-spin-slow, .animate-pop-in,
+  .wheel-spin, .wheel-sweep, .wheel-halo, .wheel-pulse, .wheel-ping, .wheel-in {
     animation: none;
   }
   .press:active {
