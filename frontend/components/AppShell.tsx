@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
-import { BarChart3, BookOpen, Home, Settings, Users } from "lucide-react"
+import { BarChart3, BookOpen, Compass, Home, Settings, Users } from "lucide-react"
 
 import { ErrorMessage, Loading, Logo } from "@/components/common"
 import { ThemeToggle } from "@/components/ThemeToggle"
@@ -15,6 +15,7 @@ const NAV = [
     { href: "/", label: "Home", icon: Home },
     { href: "/clients", label: "Clients", icon: Users },
     { href: "/catalog", label: "Catalog", icon: BookOpen },
+    { href: "/wheel", label: "Wheel", icon: Compass },
     { href: "/reports", label: "Reports", icon: BarChart3 },
     { href: "/settings", label: "Settings", icon: Settings },
 ]

@@ -15,6 +15,7 @@ export const keys = {
     property: (id: string) => ["property", id] as const,
     catalog: (all = false) => ["catalog", all] as const,
     catalogGroups: ["catalog-groups"] as const,
+    devtas: ["devtas"] as const,
     report: (name: string, from: string, to: string) => ["report", name, from, to] as const,
     itemUsage: (id: string) => ["catalog-usage", id] as const,
     users: ["users"] as const,
@@ -55,6 +56,9 @@ export const useReport = (name: string, from: string, to: string) =>
 
 export const useCatalogGroups = () =>
     useQuery({ queryKey: keys.catalogGroups, queryFn: () => unwrap(api.GET("/api/v1/catalog/groups")) })
+
+export const useDevtas = () =>
+    useQuery({ queryKey: keys.devtas, queryFn: () => unwrap(api.GET("/api/v1/devtas")) })
 
 export const useCatalog = (includeInactive = false) =>
     useQuery({

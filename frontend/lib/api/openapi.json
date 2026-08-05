@@ -1147,6 +1147,113 @@
         "title": "DeliveryKind",
         "type": "string"
       },
+      "DevtaItem": {
+        "properties": {
+          "catalog_item_id": {
+            "title": "Catalog Item Id",
+            "type": "string"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size_ml": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Ml"
+          },
+          "unit_price": {
+            "title": "Unit Price",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "catalog_item_id",
+          "name",
+          "size_ml",
+          "unit_price",
+          "in_stock",
+          "low"
+        ],
+        "title": "DevtaItem",
+        "type": "object"
+      },
+      "DevtaPosition": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zone code of an outer position, like E2",
+            "title": "Code"
+          },
+          "direction": {
+            "title": "Direction",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "items": {
+            "description": "The remedies in the catalog for this Devta, one per size",
+            "items": {
+              "$ref": "#/components/schemas/DevtaItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ring": {
+            "description": "centre, inner or outer",
+            "title": "Ring",
+            "type": "string"
+          },
+          "start": {
+            "description": "Bearing in degrees, clockwise from North",
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "ring",
+          "code",
+          "direction",
+          "start",
+          "end",
+          "items"
+        ],
+        "title": "DevtaPosition",
+        "type": "object"
+      },
       "DueItem": {
         "properties": {
           "balance": {
@@ -5215,6 +5322,36 @@
         "summary": "Get App Config",
         "tags": [
           "config"
+        ]
+      }
+    },
+    "/api/v1/devtas": {
+      "get": {
+        "operationId": "wheel_api_v1_devtas_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DevtaPosition"
+                  },
+                  "title": "Response Wheel Api V1 Devtas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearerWithCookie": []
+          }
+        ],
+        "summary": "Wheel",
+        "tags": [
+          "devtas"
         ]
       }
     },

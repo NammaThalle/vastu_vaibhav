@@ -327,6 +327,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devtas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Wheel */
+        get: operations["wheel_api_v1_devtas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/home": {
         parameters: {
             query?: never;
@@ -1359,6 +1376,52 @@ export interface components {
          * @enum {string}
          */
         DeliveryKind: "outgoing" | "return";
+        /** DevtaItem */
+        DevtaItem: {
+            /** Catalog Item Id */
+            catalog_item_id: string;
+            /** In Stock */
+            in_stock: number;
+            /** Low */
+            low: boolean;
+            /** Name */
+            name: string;
+            /** Size Ml */
+            size_ml: number | null;
+            /** Unit Price */
+            unit_price: number;
+        };
+        /** DevtaPosition */
+        DevtaPosition: {
+            /**
+             * Code
+             * @description Zone code of an outer position, like E2
+             */
+            code: string | null;
+            /** Direction */
+            direction: string;
+            /** End */
+            end: number;
+            /**
+             * Items
+             * @description The remedies in the catalog for this Devta, one per size
+             */
+            items: components["schemas"]["DevtaItem"][];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Ring
+             * @description centre, inner or outer
+             */
+            ring: string;
+            /**
+             * Start
+             * @description Bearing in degrees, clockwise from North
+             */
+            start: number;
+        };
         /** DueItem */
         DueItem: {
             /** Balance */
@@ -3112,6 +3175,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    wheel_api_v1_devtas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevtaPosition"][];
                 };
             };
         };
