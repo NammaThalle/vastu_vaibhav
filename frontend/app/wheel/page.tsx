@@ -6,6 +6,7 @@ import { Search, X } from "lucide-react"
 
 import { Empty, ErrorMessage, Loading, PageHeader } from "@/components/common"
 import { DevtaWheel, supplyOf, type Supply } from "@/components/wheel/DevtaWheel"
+import { findPositions } from "@/components/wheel/search"
 import { Input } from "@/components/ui/input"
 import type { DevtaPosition } from "@/lib/api/client"
 import { rupees } from "@/lib/format"
@@ -94,13 +95,7 @@ export default function WheelPage() {
     if (devtas.isError) return <ErrorMessage error={devtas.error} />
     const positions = devtas.data
 
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-    const found = terms.length
-        ? positions.filter((p) => {
-            const text = `${p.name} ${p.code ?? ""} ${p.key} ${p.direction}`.toLowerCase()
-            return terms.every((t) => text.includes(t))
-        })
-        : null
+    const found = findPositions(positions, query)
     const matches = found ? new Set(found.map((p) => p.key)) : null
     const current = positions.find((p) => p.key === selected) ?? null
     const choose = (key: string) => setSelected(key === selected ? null : key)

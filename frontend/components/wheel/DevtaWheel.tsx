@@ -89,11 +89,13 @@ function Defs() {
     )
 }
 
-export function DevtaWheel({ positions, selected, matches, onSelect }: {
+export function DevtaWheel({ positions, selected, matches, onSelect, marks, compact }: {
     positions: DevtaPosition[]
     selected: string | null
     matches: Set<string> | null   // null when nothing is being searched
     onSelect: (key: string) => void
+    marks?: Map<string, number>   // pieces chosen per position, shown as a badge while picking remedies
+    compact?: boolean             // calmer and a little larger lettering, for use inside a dialog
 }) {
     const picked = positions.find((p) => p.key === selected)
     const pickedCompass = picked && picked.ring === "outer" ? Math.round(middle(picked) / 22.5) % 16 : null
@@ -105,6 +107,8 @@ export function DevtaWheel({ positions, selected, matches, onSelect }: {
         const deg = middle(p)
         const shape = sector(r0, r1, p.start, p.end)
         const label = p.ring === "outer" ? p.code! : p.name
+        const count = marks?.get(p.key) ?? 0
+        const badge = count > 0 ? at(r1 - 6.5, deg) : null
         return (
             <g key={p.key} role="button" tabIndex={0} aria-label={`${p.name}, ${p.direction}`} aria-pressed={isSelected}
                 className={cn("group cursor-pointer outline-none transition-opacity duration-300 [&:focus-visible>path:first-child]:stroke-primary [&:focus-visible>path:first-child]:stroke-[2.5]", dim && "opacity-25")}
@@ -112,24 +116,34 @@ export function DevtaWheel({ positions, selected, matches, onSelect }: {
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(p.key) } }}>
                 <path d={shape} fill={`url(#wheel-${supply})`}
                     className={cn("transition-[filter,stroke] duration-200 group-hover:brightness-125",
-                        matches?.has(p.key) ? "stroke-primary stroke-[1.6]" : cn("stroke-foreground/25 stroke-[0.6]", supply === "none" && "[stroke-dasharray:2_2]"))} />
+                        count > 0 || matches?.has(p.key) ? "stroke-primary stroke-[1.6]" : cn("stroke-foreground/25 stroke-[0.6]", supply === "none" && "[stroke-dasharray:2_2]"))} />
                 <path d={shape} fill="url(#wheel-sheen)" className="pointer-events-none" />
+                {count > 0 && <path d={shape} className="pointer-events-none fill-primary/25" />}
                 <text transform={p.ring === "outer" ? `translate(${point((r0 + r1) / 2, deg)})` : radialLabel((r0 + r1) / 2, deg)}
                     textAnchor="middle" dominantBaseline="central"
-                    className={cn("pointer-events-none select-none fill-foreground", p.ring === "outer" ? "text-[9px] font-semibold tracking-wide" : "text-[6.8px] font-medium tracking-wider",
+                    className={cn("pointer-events-none select-none fill-foreground",
+                        p.ring === "outer" ? (compact ? "text-[10px]" : "text-[9px]") + " font-semibold tracking-wide" : (compact ? "text-[7.6px]" : "text-[6.8px]") + " font-medium tracking-wider",
                         supply === "none" && "fill-muted-foreground")}>
                     {label}
                 </text>
+                {badge && (
+                    <g className="pointer-events-none">
+                        <circle cx={badge.x} cy={badge.y} r={5.2} className="fill-primary stroke-background" strokeWidth={0.8} />
+                        <text x={badge.x} y={badge.y + 0.3} textAnchor="middle" dominantBaseline="central" className="select-none fill-primary-foreground text-[6.6px] font-bold">{count}</text>
+                    </g>
+                )}
             </g>
         )
     }
 
     const centre = positions.find((p) => p.ring === "centre")
     const centreSupply = centre ? supplyOf(centre) : "none"
+    const centreCount = centre ? marks?.get(centre.key) ?? 0 : 0
     const marker = picked && picked.ring !== "centre" ? at(picked.ring === "outer" ? 172.5 : 111, middle(picked)) : null
 
     return (
-        <div className="relative mx-auto aspect-square w-full max-w-[680px] rounded-full border border-white/70 bg-white/35 p-[1.5%] shadow-[0_24px_80px_rgba(146,84,26,0.16)] backdrop-blur-xl animate-breathing-brand dark:border-white/[0.12] dark:bg-white/[0.045] dark:shadow-[0_24px_80px_rgba(0,0,0,0.5)]">
+        <div className={cn("relative mx-auto aspect-square w-full rounded-full border border-white/70 bg-white/35 p-[1.5%] backdrop-blur-xl dark:border-white/[0.12] dark:bg-white/[0.045]",
+            compact ? "max-w-[460px]" : "max-w-[680px] shadow-[0_24px_80px_rgba(146,84,26,0.16)] animate-breathing-brand dark:shadow-[0_24px_80px_rgba(0,0,0,0.5)]")}>
             <svg viewBox="0 0 400 400" className="h-full w-full overflow-visible" role="group" aria-label="Vastu wheel">
                 <Defs />
 
@@ -180,12 +194,19 @@ export function DevtaWheel({ positions, selected, matches, onSelect }: {
                         onClick={() => onSelect(centre.key)}
                         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(centre.key) } }}>
                         <circle cx={C} cy={C} r={33} className="wheel-halo pointer-events-none fill-primary/30" />
+                        {centreCount > 0 && <circle cx={C} cy={C} r={33} className="pointer-events-none fill-primary/25 stroke-primary" strokeWidth={1.6} />}
                         <circle cx={C} cy={C} r={33} fill={centreSupply === "none" ? "url(#wheel-none)" : `url(#wheel-${centreSupply})`}
                             className={cn("transition-[filter] duration-200 group-hover:brightness-125", selected === centre.key ? "stroke-primary stroke-[2.4]" : "stroke-foreground/30 stroke-[0.7]")}
                             filter={selected === centre.key ? "url(#wheel-glow)" : undefined} />
                         <circle cx={C} cy={C} r={33} fill="url(#wheel-core)" className="pointer-events-none" />
                         <ellipse cx={C - 6} cy={C - 17} rx={15} ry={6} fill="#ffffff" fillOpacity={0.35} className="pointer-events-none" />
                         <text x={C} y={C + 2} textAnchor="middle" dominantBaseline="central" className="pointer-events-none select-none fill-foreground font-serif text-[9px] font-semibold tracking-wide">Brahma</text>
+                        {centreCount > 0 && (
+                            <g className="pointer-events-none">
+                                <circle cx={C + 22} cy={C - 22} r={5.6} className="fill-primary stroke-background" strokeWidth={0.8} />
+                                <text x={C + 22} y={C - 21.7} textAnchor="middle" dominantBaseline="central" className="select-none fill-primary-foreground text-[7px] font-bold">{centreCount}</text>
+                            </g>
+                        )}
                     </g>
                 )}
             </svg>
