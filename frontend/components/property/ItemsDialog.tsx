@@ -1,17 +1,19 @@
 "use client"
 
 import * as React from "react"
-import { Minus, Plus, Search, X } from "lucide-react"
+import { Compass, List, Search, X } from "lucide-react"
 
 import { Field } from "@/components/common"
 import { FormDialog } from "@/components/FormDialog"
 import { Chips, DISCOUNTS } from "@/components/property/dialogs"
+import { Stepper } from "@/components/property/Stepper"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { WheelPicker } from "@/components/wheel/WheelPicker"
 import { api, unwrap, type CatalogItem, type Quote, type Schemas } from "@/lib/api/client"
 import { rupees, todayIso } from "@/lib/format"
 import { bySection } from "@/lib/catalog-groups"
-import { useAction, useCatalog, useCatalogGroups } from "@/lib/queries"
+import { useAction, useCatalog, useCatalogGroups, useDevtas } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 type Tab = "remedy" | "service" | "other"
@@ -28,20 +30,6 @@ function groupItems(items: CatalogItem[], kind: "remedy" | "service"): Group[] {
         groups.set(item.name, group)
     }
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))
-}
-
-function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-    return (
-        <div className="flex items-center gap-1">
-            <Button type="button" size="icon" variant="outline" className="h-9 w-9" disabled={value === 0} onClick={() => onChange(value - 1)} aria-label="Less">
-                <Minus className="h-4 w-4" />
-            </Button>
-            <span className="w-7 text-center font-semibold tabular-nums">{value}</span>
-            <Button type="button" size="icon" variant="outline" className="h-9 w-9" onClick={() => onChange(value + 1)} aria-label="More">
-                <Plus className="h-4 w-4" />
-            </Button>
-        </div>
-    )
 }
 
 const sizeLabel = (size: number | null) => (size ? `${size}ml` : "per piece")
@@ -152,7 +140,9 @@ export function ItemsDialog({
     const start = React.useMemo(() => (editing ? fromQuote(editing) : null), [editing])
     const catalog = useCatalog()
     const catalogGroups = useCatalogGroups().data ?? []
+    const devtas = useDevtas()
     const [tab, setTab] = React.useState<Tab>("remedy")
+    const [view, setView] = React.useState<"list" | "wheel">("list")
     const [query, setQuery] = React.useState("")
     const [date, setDate] = React.useState(editing?.issued_on ?? todayIso())
     const [quantities, setQuantities] = React.useState<Map<string, number>>(start?.quantities ?? new Map())
@@ -268,10 +258,31 @@ export function ItemsDialog({
                 </div>
             ) : (
                 <>
-                    <div className="relative">
-                        <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                        <Input className="pl-9" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+                    <div className="flex items-center gap-2">
+                        <div className="relative min-w-0 flex-1">
+                            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                            <Input className="pl-9" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+                        </div>
+                        {tab === "remedy" && (
+                            <div className="grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-secondary p-1" role="group" aria-label="How to choose remedies">
+                                {([["list", "List", List], ["wheel", "Wheel", Compass]] as const).map(([key, label, Icon]) => (
+                                    <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}
+                                        className={cn("flex items-center gap-1 rounded-md px-2 py-1.5 text-sm font-medium", view === key ? "bg-background shadow-sm" : "text-muted-foreground")}>
+                                        <Icon className="h-4 w-4" />{label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </div>
+                    {tab === "remedy" && view === "wheel" ? (
+                        <div className="max-h-[52dvh] overflow-y-auto rounded-2xl border border-white/70 bg-white/50 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                            {devtas.isPending && <p className="p-4 text-center text-sm text-muted-foreground">Loading the wheel...</p>}
+                            {devtas.isError && <p className="p-4 text-center text-sm text-destructive">The wheel could not be loaded. Use the list instead.</p>}
+                            {devtas.data && (
+                                <WheelPicker positions={devtas.data} query={query} quantities={quantities} setQuantity={setQuantity} notes={notes} setNote={setNote} />
+                            )}
+                        </div>
+                    ) : (
                     <ul className="h-[42dvh] divide-y divide-amber-900/5 overflow-y-auto rounded-2xl border border-white/70 bg-white/50 dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-white/[0.03]">
                         {bySection(shown, tab === "remedy" ? catalogGroups : []).map((section) => (
                             <React.Fragment key={section.group?.id ?? "none"}>
@@ -287,6 +298,7 @@ export function ItemsDialog({
                         ))}
                         {shown.length === 0 && <li className="p-4 text-center text-sm text-muted-foreground">Nothing found. Use Other, or add it in Catalog.</li>}
                     </ul>
+                    )}
                 </>
             )}
             {quoting && (
