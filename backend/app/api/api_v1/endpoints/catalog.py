@@ -11,6 +11,7 @@ from app.models.enums import AdjustmentKind
 from app.schemas.catalog import (
     CatalogGroupIn, CatalogGroupOut, CatalogItemCreate, CatalogItemOut, CatalogItemUpdate, HomeUse, ItemUsage, ItemUse,
 )
+from app.services.catalog import find_duplicate_item
 from app.services.stock import cost_on, purchase_history
 
 router = APIRouter()
@@ -46,7 +47,7 @@ async def add_group(body: CatalogGroupIn, db: DB) -> CatalogGroup:
     if await db.scalar(select(CatalogGroup.id).where(func.lower(CatalogGroup.name) == body.name.strip().lower())):
         raise HTTPException(status_code=409, detail="There is already a group with that name")
     last = await db.scalar(select(func.max(CatalogGroup.position))) or 0
-    group = CatalogGroup(name=body.name.strip(), printed_name=(body.printed_name or "").strip() or None, position=last + 1)
+    group = CatalogGroup(name=body.name.strip(), printed_name=body.printed_name, position=last + 1)
     db.add(group)
     await db.commit()
     return group
@@ -56,7 +57,7 @@ async def add_group(body: CatalogGroupIn, db: DB) -> CatalogGroup:
 async def update_group(group_id: str, body: CatalogGroupIn, db: DB) -> CatalogGroup:
     """Renaming the printed name changes quotes printed from now on; issued bills keep theirs."""
     group = await get_or_404(db, CatalogGroup, group_id)
-    group.name, group.printed_name = body.name.strip(), (body.printed_name or "").strip() or None
+    group.name, group.printed_name = body.name.strip(), body.printed_name
     try:
         await db.commit()
     except IntegrityError:
@@ -121,17 +122,9 @@ async def item_usage(item_id: str, db: DB) -> ItemUsage:
 
 @router.post("", response_model=CatalogItemOut, status_code=201)
 async def add_catalog_item(body: CatalogItemCreate, db: DB) -> CatalogItem:
-    # The unique constraint cannot see duplicates without a size (SQLite treats NULLs as
-    # distinct), so check by name here as well.
-    same = await db.scalar(select(CatalogItem.id).where(
-        CatalogItem.kind == body.kind,
-        func.lower(CatalogItem.name) == body.name.strip().lower(),
-        CatalogItem.size_ml.is_(None) if body.size_ml is None else CatalogItem.size_ml == body.size_ml,
-    ))
-    if same:
+    if await find_duplicate_item(db, body.kind, body.name, body.size_ml):
         raise HTTPException(status_code=409, detail="That item is already in the catalog")
     await _group_or_400(db, body.group_id)
-    body.code = (body.code or "").strip().upper() or None
     item = CatalogItem(**body.model_dump())
     db.add(item)
     try:
@@ -146,11 +139,14 @@ async def update_catalog_item(item_id: str, body: CatalogItemUpdate, db: DB) -> 
     """Price changes apply to new charges only; past bills keep the price they were sold at."""
     item = await get_or_404(db, CatalogItem, item_id)
     await _group_or_400(db, body.group_id)
-    if body.code is not None:
-        body.code = body.code.strip().upper() or None
+    if body.name is not None and await find_duplicate_item(db, item.kind, body.name, item.size_ml, except_id=item.id):
+        raise HTTPException(status_code=409, detail="That item is already in the catalog")
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        raise HTTPException(status_code=409, detail="That item is already in the catalog")
     await db.refresh(item)
     return out(item, await items_in_use(db))
 

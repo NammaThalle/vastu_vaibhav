@@ -4,16 +4,15 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.models.enums import ItemKind
-from app.schemas.common import ORMModel, Rupees, ShortText
+from app.schemas.common import ORMModel, PrintedName, Rupees, ShortText, ZoneCode
 
 BottleSize = Literal[5, 15]
 
 
 class CatalogGroupIn(BaseModel):
     name: ShortText
-    printed_name: str | None = Field(default=None, max_length=100,
-                                     description="Prints its items as one line under this name; empty prints each "
-                                                 "item's own name")
+    printed_name: PrintedName = Field(default=None, description="Prints its items as one line under this name; "
+                                                                "empty prints each item's own name")
 
 
 class CatalogGroupOut(ORMModel):
@@ -29,7 +28,7 @@ class CatalogItemCreate(BaseModel):
     size_ml: BottleSize | None = None
     unit_price: Rupees
     group_id: str | None = None
-    code: str | None = Field(default=None, max_length=10)
+    code: ZoneCode = None
 
     @model_validator(mode="after")
     def size_matches_kind(self):
@@ -47,7 +46,7 @@ class CatalogItemUpdate(BaseModel):
     unit_price: Rupees | None = None
     is_active: bool | None = None
     group_id: str | None = None
-    code: str | None = Field(default=None, max_length=10, description="Empty clears it")
+    code: ZoneCode = Field(default=None, description="Empty clears it")
 
 
 class CatalogItemOut(ORMModel):
