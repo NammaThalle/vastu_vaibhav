@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { api, unwrap, type CatalogGroup, type CatalogItem, type StockItem } from "@/lib/api/client"
 import { bySection } from "@/lib/catalog-groups"
-import { rupees } from "@/lib/format"
+import { itemLabel, rupees } from "@/lib/format"
 import { useAction, useCatalog, useCatalogGroups, useStock } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -100,7 +100,7 @@ function DeleteItem({ item, open, onOpenChange }: { item: CatalogItem; open: boo
     )
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} destructive submitLabel="Delete" busy={remove.isPending}
-            title={`Delete ${item.name}${item.size_ml ? ` ${item.size_ml}ml` : ""}?`}
+            title={`Delete ${itemLabel(item)}?`}
             description="It has never been used on a charge, quote or stock count, so nothing else changes. Supplier products matched to it go back to the list to match. You can add it again any time."
             onSubmit={() => remove.mutateAsync(undefined)}>
             {null}

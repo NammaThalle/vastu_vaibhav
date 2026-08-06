@@ -10,7 +10,7 @@ import { FormDialog } from "@/components/FormDialog"
 import { HomeUseDialog } from "@/components/stock/HomeUseDialog"
 import { Button } from "@/components/ui/button"
 import { api, unwrap, type ItemUsage, type ItemUse } from "@/lib/api/client"
-import { rupees, shortDate } from "@/lib/format"
+import { itemLabel, rupees, shortDate } from "@/lib/format"
 import { useAction, useItemUsage } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -72,7 +72,7 @@ function UsageView({ id }: { id: string }) {
     if (usage.isPending) return <Loading />
     if (usage.isError) return <ErrorMessage error={usage.error} />
     const { item, uses, total_quantity, property_count, home_uses } = usage.data
-    const title = `${item.name}${item.size_ml ? ` ${item.size_ml}ml` : ""}`
+    const title = itemLabel(item)
     const atHome = home_uses.reduce((sum, use) => sum + use.quantity, 0)
 
     return (

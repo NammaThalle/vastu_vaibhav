@@ -13,6 +13,11 @@ export function shortDate(value?: string | null): string {
     return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
 }
 
+/** A catalog item as people read it: "Toilet Blocker 5ml", or just the name for an item sold per piece. */
+export function itemLabel(item: { name: string; size_ml?: number | null }): string {
+    return item.size_ml ? `${item.name} ${item.size_ml}ml` : item.name
+}
+
 export function todayIso(): string {
     const now = new Date()
     const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)

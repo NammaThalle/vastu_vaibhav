@@ -9,7 +9,7 @@ import { FormDialog } from "@/components/FormDialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, unwrap } from "@/lib/api/client"
-import { todayIso } from "@/lib/format"
+import { itemLabel, todayIso } from "@/lib/format"
 import { bySection } from "@/lib/catalog-groups"
 import { useAction, useCatalog, useCatalogGroups } from "@/lib/queries"
 
@@ -64,7 +64,7 @@ export function PurchaseDialog({ vendors, onOpenChange }: { vendors: string[]; o
                             {sections.map((section) => (
                                 <optgroup key={section.group?.id ?? "none"} label={section.group?.name ?? "No group"}>
                                     {section.items.map((item) => (
-                                        <option key={item.id} value={item.id}>{item.name}{item.size_ml ? ` ${item.size_ml}ml` : ""}</option>
+                                        <option key={item.id} value={item.id}>{itemLabel(item)}</option>
                                     ))}
                                 </optgroup>
                             ))}

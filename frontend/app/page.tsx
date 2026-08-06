@@ -5,7 +5,7 @@ import { AlertTriangle, CalendarDays, MessageCircle, PackageOpen, Phone, Plus } 
 
 import { Empty, ErrorMessage, Loading, PageHeader, Section } from "@/components/common"
 import { Button } from "@/components/ui/button"
-import { rupees, shortDate, telLink, whatsappLink } from "@/lib/format"
+import { itemLabel, rupees, shortDate, telLink, whatsappLink } from "@/lib/format"
 import { useHome, useReminderText } from "@/lib/queries"
 
 /** Greeting by the hour in India, whatever the device clock's zone. */
@@ -80,7 +80,7 @@ export default function HomePage() {
                             <Link key={item.catalog_item_id} href="/catalog"
                                 className="press glass-card flex items-center gap-2 rounded-full px-3 py-1.5 text-sm">
                                 <PackageOpen className="h-4 w-4 text-amber-600" />
-                                {item.name}{item.size_ml ? ` ${item.size_ml}ml` : ""}
+                                {itemLabel(item)}
                                 <span className={item.in_stock <= 0 ? "font-semibold text-rose-600 dark:text-rose-300" : "font-semibold text-amber-700 dark:text-amber-300"}>
                                     {item.in_stock <= 0 ? "out" : `${item.in_stock} left`}
                                 </span>

@@ -8,7 +8,7 @@ import { FormDialog } from "@/components/FormDialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, unwrap, type CatalogItem, type SupplierProduct } from "@/lib/api/client"
-import { rupees } from "@/lib/format"
+import { itemLabel, rupees } from "@/lib/format"
 import { useAction, useCatalog } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -23,10 +23,10 @@ function RemedySelect({ remedies, size, value, onChange }: {
         <NativeSelect required aria-label="Catalog remedy" value={value} onChange={(e) => onChange(e.target.value)}>
             <option value="">Choose...</option>
             <optgroup label={size ? `${size}ml` : "Same size"}>
-                {remedies.filter((i) => i.size_ml === size).map((i) => <option key={i.id} value={i.id}>{i.name}{i.size_ml ? ` (${i.size_ml}ml)` : ""}</option>)}
+                {remedies.filter((i) => i.size_ml === size).map((i) => <option key={i.id} value={i.id}>{itemLabel(i)}</option>)}
             </optgroup>
             <optgroup label="Other sizes">
-                {remedies.filter((i) => i.size_ml !== size).map((i) => <option key={i.id} value={i.id}>{i.name}{i.size_ml ? ` (${i.size_ml}ml)` : " (per piece)"}</option>)}
+                {remedies.filter((i) => i.size_ml !== size).map((i) => <option key={i.id} value={i.id}>{itemLabel(i)}{i.size_ml ? "" : " (per piece)"}</option>)}
             </optgroup>
         </NativeSelect>
     )

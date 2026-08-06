@@ -7,7 +7,7 @@ import { ClipboardPaste, ListChecks, PackageSearch, RefreshCw, Truck } from "luc
 import { PasteOrderDialog } from "@/components/stock/PasteOrderDialog"
 import { Button } from "@/components/ui/button"
 import { api, unwrap, type StockOverview } from "@/lib/api/client"
-import { ago } from "@/lib/format"
+import { ago, itemLabel } from "@/lib/format"
 import { useAction, useMe } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
@@ -48,7 +48,7 @@ function ToOrderList({ items }: { items: StockOverview["to_order"] }) {
                 <ul className="space-y-1 text-sm">
                     {shown.map((i) => (
                         <li key={i.catalog_item_id} className="flex items-baseline gap-2">
-                            <span className="min-w-0 flex-1 truncate">{i.name}{i.size_ml ? ` ${i.size_ml}ml` : ""}</span>
+                            <span className="min-w-0 flex-1 truncate">{itemLabel(i)}</span>
                             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                                 need {i.needed} · have {Math.max(0, i.in_stock)}{i.on_the_way > 0 && ` · coming ${i.on_the_way}`}
                             </span>
