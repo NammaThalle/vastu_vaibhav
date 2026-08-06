@@ -9,18 +9,19 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    CatalogItem, Charge, Client, Payment, Property, StockAdjustment, Supplier, SupplierOrder, SupplierProduct,
+    CatalogItem, Charge, Client, Payment, Property, StockAdjustment, SupplierOrder,
 )
 from app.models.enums import (
     AdjustmentKind, ChargeKind, ItemKind, OrderLineKind, PaymentMethod, SupplierOrderStatus,
 )
 from app.services.stock import (
-    average_cost_on, cost_on, purchase_history, received_pieces, stock_levels,
+    average_cost_on, cost_on, products_by_id, purchase_history, received_pieces, stock_levels,
 )
+from app.services.supplier.store import vendor_names
 
 
 @dataclass
@@ -71,8 +72,8 @@ async def sales(db: AsyncSession, start: date, end: date) -> Report:
         out.append({"date": charge.charge_date, "client": client.name, "property": prop.label,
                     "description": charge.description, "note": charge.note or "", "quantity": charge.quantity,
                     "rate": charge.unit_price, "amount": charge.signed_amount, "type": kind})
-    voided = len(list(await db.scalars(select(Charge.id).where(
-        Charge.charge_date.between(start, end), Charge.voided_at.is_not(None)))))
+    voided = await db.scalar(select(func.count()).select_from(Charge).where(
+        Charge.charge_date.between(start, end), Charge.voided_at.is_not(None)))
     return Report(
         "sales", "Sales register", start, end,
         [Column("date", "Date", "date"), Column("client", "Client"), Column("property", "Property"),
@@ -94,8 +95,8 @@ async def receipts(db: AsyncSession, start: date, end: date) -> Report:
     out = [{"date": p.paid_on, "receipt": p.receipt_no, "client": c.name, "property": prop.label,
             "method": p.method.value.replace("_", " "), "reference": p.reference or "", "amount": p.amount}
            for p, prop, c in rows]
-    voided = len(list(await db.scalars(select(Payment.id).where(
-        Payment.paid_on.between(start, end), Payment.voided_at.is_not(None)))))
+    voided = await db.scalar(select(func.count()).select_from(Payment).where(
+        Payment.paid_on.between(start, end), Payment.voided_at.is_not(None)))
     return Report(
         "receipts", "Receipts register", start, end,
         [Column("date", "Date", "date"), Column("receipt", "Receipt"), Column("client", "Client"),
@@ -151,12 +152,12 @@ async def dues(db: AsyncSession, start: date, end: date) -> Report:
 # Purchases
 
 async def purchases(db: AsyncSession, start: date, end: date) -> Report:
-    products = {p.id: p for p in await db.scalars(select(SupplierProduct))}
+    products = await products_by_id(db)
     orders = await db.scalars(
         select(SupplierOrder).where(SupplierOrder.order_date.between(start, end),
                                     SupplierOrder.status != SupplierOrderStatus.CANCELLED)
         .order_by(SupplierOrder.order_date, SupplierOrder.reference))
-    vendors = {v.id: v.name for v in await db.scalars(select(Supplier))}
+    vendors = await vendor_names(db)
     out = []
     for order in orders:
         row = {"date": order.order_date, "vendor": vendors[order.supplier_id], "reference": order.reference,
@@ -187,8 +188,8 @@ async def purchases(db: AsyncSession, start: date, end: date) -> Report:
 
 # Earnings on remedies
 
-async def earnings(db: AsyncSession, start: date, end: date) -> Report:
-    history = await purchase_history(db)
+async def earnings(db: AsyncSession, start: date, end: date, history: dict | None = None) -> Report:
+    history = history if history is not None else await purchase_history(db)
     names = {i.id: i for i in await db.scalars(select(CatalogItem).where(CatalogItem.kind == ItemKind.REMEDY))}
     groups: dict[tuple[str, str], dict] = {}
     rows = await db.scalars(select(Charge).where(
@@ -198,7 +199,7 @@ async def earnings(db: AsyncSession, start: date, end: date) -> Report:
         item = names[charge.catalog_item_id]
         key = (month_of(charge.charge_date), item.id)
         row = groups.setdefault(key, {
-            "month": month_of(charge.charge_date), "remedy": f"{item.name} {item.size_ml}ml" if item.size_ml else item.name,
+            "month": month_of(charge.charge_date), "remedy": item.label,
             "quantity": 0, "sales": 0, "cost": 0, "earned": 0, "no_cost": 0})
         row["quantity"] += charge.quantity
         row["sales"] += charge.amount
@@ -221,8 +222,8 @@ async def earnings(db: AsyncSession, start: date, end: date) -> Report:
 
 # Home use
 
-async def home_use(db: AsyncSession, start: date, end: date) -> Report:
-    history = await purchase_history(db)
+async def home_use(db: AsyncSession, start: date, end: date, history: dict | None = None) -> Report:
+    history = history if history is not None else await purchase_history(db)
     names = {i.id: i for i in await db.scalars(select(CatalogItem))}
     rows = await db.scalars(select(StockAdjustment).where(
         StockAdjustment.kind == AdjustmentKind.HOME, StockAdjustment.adjusted_on.between(start, end))
@@ -231,7 +232,7 @@ async def home_use(db: AsyncSession, start: date, end: date) -> Report:
     for adj in rows:
         item = names[adj.catalog_item_id]
         unit = cost_on(history.get(item.id, []), adj.adjusted_on)
-        out.append({"date": adj.adjusted_on, "remedy": f"{item.name} {item.size_ml}ml" if item.size_ml else item.name,
+        out.append({"date": adj.adjusted_on, "remedy": item.label,
                     "quantity": adj.quantity, "unit_cost": unit, "cost": unit * adj.quantity if unit is not None else 0,
                     "note": adj.reason or ""})
     return Report(
@@ -244,13 +245,14 @@ async def home_use(db: AsyncSession, start: date, end: date) -> Report:
 
 # Stock movement
 
-async def stock_movement(db: AsyncSession, start: date, end: date) -> Report:
-    history = await purchase_history(db)
+async def stock_movement(db: AsyncSession, start: date, end: date, history: dict | None = None) -> Report:
+    products = await products_by_id(db)
+    history = history if history is not None else await purchase_history(db, products)
     items = {i.id: i for i in await db.scalars(select(CatalogItem).where(CatalogItem.kind == ItemKind.REMEDY))}
-    opening = await stock_levels(db, as_of=start - timedelta(days=1))
-    closing = await stock_levels(db, as_of=end)
+    opening = await stock_levels(db, as_of=start - timedelta(days=1), products=products, history=history)
+    closing = await stock_levels(db, as_of=end, products=products, history=history)
     got: dict[str, int] = defaultdict(int)
-    for item_id, lots in (await received_pieces(db)).items():
+    for item_id, lots in (await received_pieces(db, products)).items():
         got[item_id] = sum(q for day, q in lots if start <= day <= end)
     sold: dict[str, int] = defaultdict(int)
     for c in await db.scalars(select(Charge).where(
@@ -268,7 +270,7 @@ async def stock_movement(db: AsyncSession, start: date, end: date) -> Report:
         if not any((open_, close, got[item_id], sold[item_id], home[item_id], other)):
             continue
         average = average_cost_on(history.get(item_id, []), end)
-        out.append({"remedy": f"{item.name} {item.size_ml}ml" if item.size_ml else item.name, "opening": open_,
+        out.append({"remedy": item.label, "opening": open_,
                     "received": got[item_id], "sold": sold[item_id], "home": home[item_id], "other": other,
                     "closing": close, "average_cost": average,
                     "value": max(close, 0) * average if average is not None else 0})
@@ -285,10 +287,11 @@ async def stock_movement(db: AsyncSession, start: date, end: date) -> Report:
 # Summary and month by month
 
 async def summary(db: AsyncSession, start: date, end: date) -> Report:
+    history = await purchase_history(db)
     sale, receipt, due, buy, earn, home, stock = (
         await sales(db, start, end), await receipts(db, start, end), await dues(db, start, end),
-        await purchases(db, start, end), await earnings(db, start, end), await home_use(db, start, end),
-        await stock_movement(db, start, end))
+        await purchases(db, start, end), await earnings(db, start, end, history), await home_use(db, start, end, history),
+        await stock_movement(db, start, end, history))
     goods = sum(r["amount"] for r in sale.rows if r["type"] == "goods")
     services = sum(r["amount"] for r in sale.rows if r["type"] == "services")
     discounts = sum(r["amount"] for r in sale.rows if r["type"] == "discount")

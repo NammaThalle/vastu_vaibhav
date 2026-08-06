@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
@@ -11,7 +9,8 @@ from app.schemas.home import DueItem, HomeSummary, LowStockItem, UpcomingVisit
 from app.services import reports
 from app.services.backups import read_status
 from app.services.ledger import summaries_for, today
-from app.services.stock import stock_levels
+from app.services.stock import products_by_id, purchase_history, stock_levels
+from app.utils.clock import utc_now
 
 router = APIRouter()
 
@@ -47,10 +46,12 @@ async def home(db: DB) -> HomeSummary:
         select(func.coalesce(func.sum(Payment.amount), 0))
         .where(Payment.voided_at.is_(None), Payment.paid_on >= day.replace(day=1)))
 
-    earned = (await reports.earnings(db, day.replace(day=1), day)).totals["earned"]
+    products = await products_by_id(db)
+    history = await purchase_history(db, products)
+    earned = (await reports.earnings(db, day.replace(day=1), day, history)).totals["earned"]
 
     # Stock warnings only make sense once a count exists; before that every remedy reads zero.
-    levels = await stock_levels(db)
+    levels = await stock_levels(db, products=products, history=history)
     counted = any(level.counted_on for level in levels.values())
     items = {i.id: i for i in await db.scalars(select(CatalogItem).where(CatalogItem.id.in_(list(levels))))}
     low = sorted(
@@ -63,7 +64,7 @@ async def home(db: DB) -> HomeSummary:
                                 .order_by(SyncRun.started_at.desc()))
 
     backups = read_status(settings.BACKUP_MOUNT)
-    backup_problem = backups.problem(datetime.now(timezone.utc)) if backups.enabled else None
+    backup_problem = backups.problem(utc_now()) if backups.enabled else None
 
     return HomeSummary(
         outstanding_total=sum(d.balance for d in dues),

@@ -1,5 +1,6 @@
 """Remedy stock, supplier orders, product matching and the supplier sync."""
 import re
+from dataclasses import asdict
 from datetime import timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
@@ -9,7 +10,7 @@ from app.api.deps import DB, get_current_admin, get_or_404
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal
 from app.models import (
-    CatalogItem, StockAdjustment, Supplier, SupplierOrder, SupplierOrderLine, SupplierProduct, SupplierProductPart,
+    CatalogItem, StockAdjustment, SupplierOrder, SupplierOrderLine, SupplierProduct, SupplierProductPart,
     SyncRun,
 )
 from app.models.enums import AdjustmentKind, ItemKind, OrderLineKind, OrderSource, SupplierOrderStatus
@@ -18,9 +19,10 @@ from app.schemas.stock import (
     SupplierDeliveryOut, SupplierOrderDetail, SupplierOrderLineOut, SupplierOrderSummary, SupplierOrderUpdate,
     SupplierProductOut, SyncStatus, ToOrder,
 )
-from app.services.stock import cost_factor, low_stock_level, needed_for_quotes, stock_levels
+from app.services.catalog import find_duplicate_item
+from app.services.stock import cost_factor, low_stock_level, needed_for_quotes, products_by_id, stock_levels
 from app.services.supplier.parse import OrderReadError, parse_pasted
-from app.services.supplier.store import DuplicateOrder, save_order, save_purchase, vendor_named
+from app.services.supplier.store import DuplicateOrder, save_order, save_purchase, vendor_named, vendor_names
 from app.services.supplier.sync import SyncBusy, run_sync, start_run
 
 router = APIRouter()
@@ -48,7 +50,7 @@ async def _product_out(db: DB, products: list[SupplierProduct]) -> list[Supplier
         product = SupplierProductOut.model_validate(p)
         for part in product.parts:
             item = items[part.catalog_item_id]
-            part.name = f"{item.name} {item.size_ml}ml" if item.size_ml else item.name
+            part.name = item.label
         out.append(product.model_copy(update={
             "suggested_catalog_item_id": None if p.matched else by_key.get((_key(p.name), p.size_ml)),
             "times_ordered": times, "last_cost": cost,
@@ -69,20 +71,12 @@ def _summary(order: SupplierOrder, products: dict[str, SupplierProduct], vendors
     )
 
 
-async def _products_by_id(db: DB) -> dict[str, SupplierProduct]:
-    return {p.id: p for p in await db.scalars(select(SupplierProduct))}
-
-
-async def _vendor_names(db: DB) -> dict[str, str]:
-    return dict((await db.execute(select(Supplier.id, Supplier.name))).all())
-
-
 async def _detail(db: DB, order: SupplierOrder) -> SupplierOrderDetail:
-    products = await _products_by_id(db)
+    products = await products_by_id(db)
     used = [products[l.supplier_product_id] for l in order.lines if l.supplier_product_id]
     out = {p.id: p for p in await _product_out(db, list({p.id: p for p in used}.values()))}
     return SupplierOrderDetail(
-        **_summary(order, products, await _vendor_names(db)), notes=order.notes,
+        **_summary(order, products, await vendor_names(db)), notes=order.notes,
         lines=[SupplierOrderLineOut(id=l.id, kind=l.kind, description=l.description, quantity=l.quantity,
                                     unit_cost=l.unit_cost, amount=l.amount,
                                     product=out.get(l.supplier_product_id)) for l in order.lines],
@@ -110,7 +104,7 @@ async def stock_overview(db: DB) -> StockOverview:
     levels = await stock_levels(db)
     items = list(await db.scalars(select(CatalogItem).where(CatalogItem.kind == ItemKind.REMEDY)
                                   .order_by(CatalogItem.name, CatalogItem.size_ml)))
-    products = await _products_by_id(db)
+    products = await products_by_id(db)
     to_match = {l.supplier_product_id for l in await db.scalars(
         select(SupplierOrderLine).where(SupplierOrderLine.kind == OrderLineKind.PRODUCT))
         if not products[l.supplier_product_id].matched}
@@ -123,7 +117,7 @@ async def stock_overview(db: DB) -> StockOverview:
                 for i in items if needed.get(i.id)]
     return StockOverview(
         items=[StockItem(name=i.name, size_ml=i.size_ml, unit_price=i.unit_price, is_active=i.is_active,
-                         **{k: v for k, v in levels[i.id].__dict__.items()}) for i in items],
+                         **asdict(levels[i.id])) for i in items],
         to_order=sorted(to_order, key=lambda t: -t.to_order),
         low_stock_at=low_stock_level(), products_to_match=len(to_match), orders_to_review=to_review or 0,
         sync=await _sync_status(db),
@@ -166,7 +160,7 @@ async def delete_adjustment(adjustment_id: str, db: DB) -> Response:
 
 @router.get("/supplier/orders", response_model=list[SupplierOrderSummary])
 async def list_orders(db: DB) -> list[SupplierOrderSummary]:
-    products, vendors = await _products_by_id(db), await _vendor_names(db)
+    products, vendors = await products_by_id(db), await vendor_names(db)
     orders = await db.scalars(select(SupplierOrder).order_by(SupplierOrder.order_date.desc(), SupplierOrder.reference.desc()))
     return [SupplierOrderSummary(**_summary(o, products, vendors)) for o in orders]
 
@@ -258,10 +252,7 @@ async def match_product(product_id: str, body: ProductMatch, db: DB) -> Supplier
         product.parts.append(SupplierProductPart(catalog_item_id=item.id, position=position, quantity=part.quantity))
     if body.new_item:
         name = body.new_item.name.strip()
-        same = await db.scalar(select(CatalogItem).where(
-            CatalogItem.kind == ItemKind.REMEDY, func.lower(CatalogItem.name) == name.lower(),
-            CatalogItem.size_ml.is_(None) if body.new_item.size_ml is None else CatalogItem.size_ml == body.new_item.size_ml))
-        if same is not None:
+        if await find_duplicate_item(db, ItemKind.REMEDY, name, body.new_item.size_ml) is not None:
             raise HTTPException(status_code=409, detail=f"{name} is already in the catalog; pick it from the list")
         item = CatalogItem(kind=ItemKind.REMEDY, name=name, size_ml=body.new_item.size_ml,
                            unit_price=body.new_item.unit_price, is_active=True)

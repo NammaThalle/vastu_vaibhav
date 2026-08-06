@@ -59,14 +59,14 @@ def cost_factor(lines: Iterable[SupplierOrderLine]) -> Decimal:
     return Decimal(products + adjustments) / products if products > 0 else Decimal(1)
 
 
-async def _products(db: AsyncSession) -> dict[str, SupplierProduct]:
+async def products_by_id(db: AsyncSession) -> dict[str, SupplierProduct]:
     return {p.id: p for p in await db.scalars(select(SupplierProduct))}
 
 
-async def purchase_history(db: AsyncSession) -> dict[str, list[Purchase]]:
+async def purchase_history(db: AsyncSession, products: dict[str, SupplierProduct] | None = None) -> dict[str, list[Purchase]]:
     """Unit cost per catalog item in each purchase, oldest first. A set's price is shared
     equally over the pieces in it."""
-    products = await _products(db)
+    products = products if products is not None else await products_by_id(db)
     orders = await db.scalars(select(SupplierOrder).where(SupplierOrder.status != SupplierOrderStatus.CANCELLED)
                               .order_by(SupplierOrder.order_date, SupplierOrder.created_at))
     history: dict[str, list[Purchase]] = defaultdict(list)
@@ -109,7 +109,7 @@ class _Event:
 async def received_pieces(db: AsyncSession, products: dict[str, SupplierProduct] | None = None,
                           as_of: date | None = None) -> dict[str, list[tuple[date, int]]]:
     """Pieces per catalog item and the day each lot was received (orders still on the way are not stock)."""
-    products = products if products is not None else await _products(db)
+    products = products if products is not None else await products_by_id(db)
     received: dict[str, list[tuple[date, int]]] = defaultdict(list)
     rows = await db.execute(
         select(SupplierOrderLine.quantity, SupplierOrderLine.supplier_product_id, SupplierOrder.received_on)
@@ -123,8 +123,11 @@ async def received_pieces(db: AsyncSession, products: dict[str, SupplierProduct]
     return received
 
 
-async def stock_levels(db: AsyncSession, as_of: date | None = None) -> dict[str, StockLevel]:
-    """Stock now, or as it stood at the end of a day (as_of) for reports."""
+async def stock_levels(db: AsyncSession, as_of: date | None = None, *,
+                       products: dict[str, SupplierProduct] | None = None,
+                       history: dict[str, list[Purchase]] | None = None) -> dict[str, StockLevel]:
+    """Stock now, or as it stood at the end of a day (as_of) for reports. A caller that asks
+    several times passes the products and purchase history it already has."""
     items = list(await db.scalars(select(CatalogItem).where(CatalogItem.kind == ItemKind.REMEDY)))
     ids = {item.id for item in items}
 
@@ -139,7 +142,7 @@ async def stock_levels(db: AsyncSession, as_of: date | None = None) -> dict[str,
         else:
             changes[adj.catalog_item_id].append(adj)
 
-    products = await _products(db)
+    products = products if products is not None else await products_by_id(db)
     received = await received_pieces(db, products, as_of)
     coming: dict[str, int] = defaultdict(int)
     for qty, product_id in await db.execute(
@@ -148,7 +151,7 @@ async def stock_levels(db: AsyncSession, as_of: date | None = None) -> dict[str,
             .where(SupplierOrderLine.kind == OrderLineKind.PRODUCT, SupplierOrder.status == SupplierOrderStatus.ON_THE_WAY)):
         for part in products[product_id].parts:
             coming[part.catalog_item_id] += qty * part.quantity
-    history = await purchase_history(db)
+    history = history if history is not None else await purchase_history(db, products)
 
     billed: dict[str, list[tuple[date, int]]] = defaultdict(list)
     sold_query = select(Charge).where(
