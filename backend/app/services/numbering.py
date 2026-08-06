@@ -26,7 +26,3 @@ async def next_seq(session: AsyncSession, kind: str, fy: str) -> int:
     model, column = SEQUENCES[kind]
     current = await session.scalar(select(func.max(column)).where(model.fiscal_year == fy))
     return (current or 0) + 1
-
-
-async def next_receipt_seq(session: AsyncSession, fy: str) -> int:
-    return await next_seq(session, "receipt", fy)

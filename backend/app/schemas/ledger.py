@@ -3,7 +3,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field, model_validator
 
 from app.models.enums import ChargeKind, PaymentMethod, VisitStatus
-from app.schemas.common import ORMModel, PositiveRupees, Rupees
+from app.schemas.common import NoteText, ORMModel, PositiveRupees, Rupees
 
 
 class VoidRequest(BaseModel):
@@ -43,7 +43,7 @@ class ChargeLine(BaseModel):
 
     catalog_item_id: str | None = None
     description: str | None = Field(default=None, max_length=300)
-    note: str | None = Field(default=None, max_length=200, description="Where it goes, e.g. shutter or main gate")
+    note: NoteText = Field(default=None, description="Where it goes, e.g. shutter or main gate")
     quantity: int = Field(default=1, gt=0)
     unit_price: Rupees | None = Field(default=None, description="Defaults to the catalog price")
     kind: ChargeKind = ChargeKind.CHARGE

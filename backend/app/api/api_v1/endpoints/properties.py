@@ -1,12 +1,11 @@
 """A property and everything recorded against it: visits, charges and payments."""
-from datetime import datetime, timezone
-
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from app.api.api_v1.endpoints.clients import with_summary
-from app.api.deps import DB, get_or_404
-from app.models import Bill, CatalogItem, Charge, Client, Payment, Property, Quote, Visit
+from app.api.deps import DB, get_or_404, void_record
+from app.api.lines import line_fields
+from app.models import Bill, Charge, Client, Payment, Property, Quote, Visit
 from app.schemas.clients import ClientRef, PropertyDetail, PropertyUpdate
 from app.schemas.documents import BillOut, QuoteOut
 from app.schemas.ledger import (
@@ -14,13 +13,10 @@ from app.schemas.ledger import (
     VisitUpdate, VoidRequest,
 )
 from app.services.ledger import summaries_for
-from app.services.numbering import fiscal_year, next_receipt_seq
+from app.services.numbering import fiscal_year, next_seq
+from app.utils.clock import utc_now
 
 router = APIRouter()
-
-
-def now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 @router.get("/properties/{property_id}", response_model=PropertyDetail)
@@ -53,7 +49,7 @@ async def update_property(property_id: str, body: PropertyUpdate, db: DB) -> Pro
     data = body.model_dump(exclude_unset=True)
     if "closed" in data:
         closed = data.pop("closed")
-        prop.closed_at = (prop.closed_at or now()) if closed else None
+        prop.closed_at = (prop.closed_at or utc_now()) if closed else None
     for field, value in data.items():
         setattr(prop, field, value)
     await db.commit()
@@ -95,20 +91,8 @@ async def add_charges(property_id: str, body: ChargesCreate, db: DB) -> list[Cha
 
     created = []
     for line in body.lines:
-        item = await get_or_404(db, CatalogItem, line.catalog_item_id) if line.catalog_item_id else None
-        description = line.description or (
-            f"{item.name} ({item.size_ml}ml)" if item and item.size_ml else item.name)
-        charge = Charge(
-            property_id=property_id,
-            visit_id=body.visit_id,
-            catalog_item_id=item.id if item else None,
-            kind=line.kind,
-            description=description,
-            note=(line.note or "").strip() or None,
-            quantity=line.quantity,
-            unit_price=line.unit_price if line.unit_price is not None else item.unit_price,
-            charge_date=body.charge_date,
-        )
+        charge = Charge(property_id=property_id, visit_id=body.visit_id, charge_date=body.charge_date,
+                        **await line_fields(db, line))
         db.add(charge)
         created.append(charge)
     await db.commit()
@@ -131,11 +115,7 @@ async def update_charge(charge_id: str, body: ChargeUpdate, db: DB) -> Charge:
 
 @router.post("/charges/{charge_id}/void", response_model=ChargeOut)
 async def void_charge(charge_id: str, body: VoidRequest, db: DB) -> Charge:
-    charge = await get_or_404(db, Charge, charge_id)
-    charge.voided_at, charge.void_reason = now(), body.reason
-    await db.commit()
-    await db.refresh(charge)
-    return charge
+    return await void_record(db, await get_or_404(db, Charge, charge_id), body.reason)
 
 
 @router.post("/charges/void", response_model=list[ChargeOut])
@@ -147,7 +127,7 @@ async def void_charges(body: ChargesVoid, db: DB) -> list[Charge]:
         raise HTTPException(status_code=404, detail="One of those lines no longer exists")
     if any(charge.voided_at for charge in charges):
         raise HTTPException(status_code=400, detail="One of those lines is already cancelled")
-    stamp = now()
+    stamp = utc_now()
     for charge in charges:
         charge.voided_at, charge.void_reason = stamp, body.reason
     await db.commit()
@@ -175,7 +155,7 @@ async def add_payment(property_id: str, body: PaymentCreate, db: DB) -> Payment:
     await check_quote(db, property_id, body.quote_id)
     fy = fiscal_year(body.paid_on)
     payment = Payment(property_id=property_id, fiscal_year=fy,
-                      receipt_seq=await next_receipt_seq(db, fy), **body.model_dump())
+                      receipt_seq=await next_seq(db, "receipt", fy), **body.model_dump())
     db.add(payment)
     await db.commit()
     await db.refresh(payment)
@@ -198,8 +178,4 @@ async def update_payment(payment_id: str, body: PaymentUpdate, db: DB) -> Paymen
 
 @router.post("/payments/{payment_id}/void", response_model=PaymentOut)
 async def void_payment(payment_id: str, body: VoidRequest, db: DB) -> Payment:
-    payment = await get_or_404(db, Payment, payment_id)
-    payment.voided_at, payment.void_reason = now(), body.reason
-    await db.commit()
-    await db.refresh(payment)
-    return payment
+    return await void_record(db, await get_or_404(db, Payment, payment_id), body.reason)
