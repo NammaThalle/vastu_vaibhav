@@ -24,6 +24,7 @@ export const keys = {
     supplierOrder: (id: string) => ["supplier-order", id] as const,
     supplierProducts: (unmatchedOnly: boolean) => ["supplier-products", unmatchedOnly] as const,
     config: ["config"] as const,
+    backupStatus: ["backup-status"] as const,
 }
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => unwrap(api.GET("/api/v1/login/me")), retry: false })
@@ -45,7 +46,7 @@ export const useProperty = (id: string) =>
     })
 
 export const useBackupStatus = () =>
-    useQuery({ queryKey: ["backup-status"], queryFn: () => unwrap(api.GET("/api/v1/backups/status")), refetchInterval: 5 * 60_000 })
+    useQuery({ queryKey: keys.backupStatus, queryFn: () => unwrap(api.GET("/api/v1/backups/status")), refetchInterval: 5 * 60_000 })
 
 export const useReport = (name: string, from: string, to: string) =>
     useQuery({

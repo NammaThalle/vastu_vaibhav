@@ -6,7 +6,7 @@ import { Field } from "@/components/common"
 import { FormDialog } from "@/components/FormDialog"
 import { Input } from "@/components/ui/input"
 import { api, unwrap, type CatalogItem } from "@/lib/api/client"
-import { todayIso } from "@/lib/format"
+import { itemLabel, todayIso } from "@/lib/format"
 import { useAction } from "@/lib/queries"
 
 /** Pieces taken for use at home. They leave stock and are valued at cost, but are never a sale,
@@ -23,7 +23,7 @@ export function HomeUseDialog({ item, onOpenChange }: { item: CatalogItem; onOpe
     )
     return (
         <FormDialog open onOpenChange={onOpenChange} title="Used at home"
-            description={`${item.name}${item.size_ml ? ` ${item.size_ml}ml` : ""} taken for your own use. It leaves stock at cost and is not a sale.`}
+            description={`${itemLabel(item)} taken for your own use. It leaves stock at cost and is not a sale.`}
             submitLabel="Save" disabled={!(Number(quantity) > 0)} busy={save.isPending} onSubmit={() => save.mutateAsync(undefined)}>
             <div className="grid grid-cols-2 gap-3">
                 <Field label="How many">

@@ -7,13 +7,13 @@ import { ChevronLeft } from "lucide-react"
 import { Empty, ErrorMessage, Loading, PageHeader } from "@/components/common"
 import { MatchDialog } from "@/components/stock/MatchDialog"
 import type { SupplierProduct } from "@/lib/api/client"
-import { rupees } from "@/lib/format"
+import { itemLabel, rupees } from "@/lib/format"
 import { useCatalog, useSupplierProducts } from "@/lib/queries"
 
 export default function MatchProductsPage() {
     const products = useSupplierProducts(true)
     const catalog = useCatalog()
-    const names = new Map((catalog.data ?? []).map((i) => [i.id, `${i.name}${i.size_ml ? ` (${i.size_ml}ml)` : ""}`]))
+    const names = new Map((catalog.data ?? []).map((i) => [i.id, itemLabel(i)]))
     const [matching, setMatching] = React.useState<SupplierProduct | null>(null)
     if (products.isPending) return <Loading />
     if (products.isError) return <ErrorMessage error={products.error} />

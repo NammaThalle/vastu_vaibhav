@@ -3,11 +3,12 @@
 import * as React from "react"
 
 import { Stepper } from "@/components/property/Stepper"
-import { DevtaWheel } from "@/components/wheel/DevtaWheel"
+import { DevtaHeading } from "@/components/wheel/DevtaHeading"
+import { DevtaWheel, itemSupply, stockText } from "@/components/wheel/DevtaWheel"
 import { findPositions } from "@/components/wheel/search"
 import { Input } from "@/components/ui/input"
 import type { DevtaPosition } from "@/lib/api/client"
-import { rupees } from "@/lib/format"
+import { itemLabel, rupees } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 /** The one remedy a tap adds: the 5ml where there is one, else the first. */
@@ -48,10 +49,7 @@ export function WheelPicker({ positions, query, quantities, setQuantity, notes, 
             <DevtaWheel compact positions={positions} selected={selected} matches={matches} marks={marks} onSelect={tap} />
             {current ? (
                 <div className="rounded-2xl border border-white/70 bg-white/50 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                    <div className="flex items-baseline gap-2">
-                        <span className="font-semibold">{current.name}</span>
-                        {current.code && <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">{current.code}</span>}
-                    </div>
+                    <DevtaHeading position={current} />
                     <p className="text-xs text-muted-foreground">{current.direction}</p>
                     {current.items.length === 0 ? (
                         <p className="mt-2 text-sm text-muted-foreground">No remedy for this Devta in the catalog yet. Add it in Catalog first.</p>
@@ -59,14 +57,13 @@ export function WheelPicker({ positions, query, quantities, setQuantity, notes, 
                         <ul className="mt-2 space-y-2">
                             {current.items.map((item) => {
                                 const qty = quantities.get(item.catalog_item_id) ?? 0
-                                const stock = item.in_stock <= 0 ? "Out of stock, order needed" : item.low ? `Running low: ${item.in_stock}` : `In stock: ${item.in_stock}`
                                 return (
                                     <li key={item.catalog_item_id}>
                                         <div className="flex items-center gap-3">
                                             <div className="min-w-0 flex-1">
-                                                <div className="truncate text-sm font-medium">{item.name}{item.size_ml ? ` (${item.size_ml}ml)` : ""}</div>
-                                                <div className={cn("text-xs", item.in_stock <= 0 ? "text-rose-600 dark:text-rose-300" : "text-muted-foreground")}>
-                                                    {rupees(item.unit_price)} · {stock}
+                                                <div className="truncate text-sm font-medium">{itemLabel(item)}</div>
+                                                <div className={cn("text-xs", itemSupply(item) === "out" ? "text-rose-600 dark:text-rose-300" : "text-muted-foreground")}>
+                                                    {rupees(item.unit_price)} · {stockText(item)}{itemSupply(item) === "out" ? ", order needed" : ""}
                                                 </div>
                                             </div>
                                             <Stepper value={qty} onChange={(n) => setQuantity(item.catalog_item_id, n)} />

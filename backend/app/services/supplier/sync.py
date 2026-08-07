@@ -1,7 +1,7 @@
 """One supplier sync: sign in, list orders, read new and unfinished ones, save them."""
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import make_url, select
@@ -13,6 +13,7 @@ from app.models.enums import OrderSource, SupplierOrderStatus
 from app.services.supplier.client import PortalClient, SignInError
 from app.services.supplier.parse import OrderReadError, parse_order_list, parse_order_page
 from app.services.supplier.store import DuplicateOrder, get_supplier, save_order
+from app.utils.clock import utc_now
 
 STALE_AFTER = timedelta(minutes=15)
 logger = logging.getLogger(__name__)
@@ -52,10 +53,6 @@ class SyncBusy(RuntimeError):
     pass
 
 
-def now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 def default_client() -> PortalClient:
     return PortalClient(settings.SUPPLIER_BASE_URL, settings.SUPPLIER_LOGIN,
                         settings.SUPPLIER_PASSWORD.get_secret_value())
@@ -66,10 +63,10 @@ async def start_run(db: AsyncSession) -> SyncRun:
     running = await db.scalar(select(SyncRun).where(SyncRun.finished_at.is_(None)).order_by(SyncRun.started_at.desc()))
     if running is not None:
         started = running.started_at if running.started_at.tzinfo else running.started_at.replace(tzinfo=timezone.utc)
-        if now() - started < STALE_AFTER:
+        if utc_now() - started < STALE_AFTER:
             raise SyncBusy("A supplier sync is already running")
-        running.finished_at, running.ok, running.message = now(), False, "Stopped without finishing"
-    run = SyncRun(started_at=now(), orders_added=0, orders_updated=0, orders_read=0)
+        running.finished_at, running.ok, running.message = utc_now(), False, "Stopped without finishing"
+    run = SyncRun(started_at=utc_now(), orders_added=0, orders_updated=0, orders_read=0)
     db.add(run)
     await db.commit()
     return run
@@ -121,7 +118,7 @@ async def run_sync(db: AsyncSession, run: SyncRun, client: PortalClient | None =
         run.ok, run.message = False, str(error)
     except Exception as error:  # network trouble, unexpected pages: record it, never crash the caller
         run.ok, run.message = False, redact(f"Sync failed: {type(error).__name__}: {error}")[:500]
-    run.finished_at = now()
+    run.finished_at = utc_now()
     db.add(run)
     await db.commit()
     return run

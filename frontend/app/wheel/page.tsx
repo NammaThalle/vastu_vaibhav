@@ -5,20 +5,14 @@ import Link from "next/link"
 import { Search, X } from "lucide-react"
 
 import { Empty, ErrorMessage, Loading, PageHeader } from "@/components/common"
-import { DevtaWheel, supplyOf, type Supply } from "@/components/wheel/DevtaWheel"
+import { DevtaHeading } from "@/components/wheel/DevtaHeading"
+import { DevtaWheel, itemSupply, stockText, supplyOf, SUPPLY_TEXT, type Supply } from "@/components/wheel/DevtaWheel"
 import { findPositions } from "@/components/wheel/search"
 import { Input } from "@/components/ui/input"
 import type { DevtaPosition } from "@/lib/api/client"
-import { rupees } from "@/lib/format"
+import { itemLabel, rupees } from "@/lib/format"
 import { useDevtas } from "@/lib/queries"
 import { cn } from "@/lib/utils"
-
-const SUPPLY_TEXT: Record<Supply, { label: string; dot: string }> = {
-    ok: { label: "In stock", dot: "bg-emerald-500" },
-    low: { label: "Running low", dot: "bg-amber-500" },
-    out: { label: "Out of stock", dot: "bg-rose-500" },
-    none: { label: "Not in the catalog", dot: "border border-dashed border-muted-foreground" },
-}
 
 const RING_TEXT = { centre: "At the centre", inner: "Inner ring, around Brahma", outer: "Outer ring, entrance position" }
 
@@ -27,10 +21,7 @@ const degrees = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2).replace
 function Detail({ position }: { position: DevtaPosition }) {
     return (
         <div className="glass-card p-4">
-            <div className="flex items-baseline gap-2">
-                <h2 className="text-xl font-bold tracking-tight">{position.name}</h2>
-                {position.code && <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-sm font-semibold text-primary">{position.code}</span>}
-            </div>
+            <h2><DevtaHeading position={position} large /></h2>
             <p className="mt-1 text-sm text-muted-foreground">
                 {position.direction}
                 {position.ring === "outer" && `, ${degrees(position.start)} to ${degrees(position.end)}`}
@@ -43,21 +34,16 @@ function Detail({ position }: { position: DevtaPosition }) {
                     </p>
                 ) : (
                     <ul className="space-y-2">
-                        {position.items.map((item) => {
-                            const state = item.in_stock <= 0 ? "out" : item.low ? "low" : "ok"
-                            return (
-                                <li key={item.catalog_item_id} className="flex items-center gap-3">
-                                    <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", SUPPLY_TEXT[state].dot)} />
-                                    <div className="min-w-0 flex-1">
-                                        <div className="truncate text-sm font-medium">{item.name}{item.size_ml ? ` (${item.size_ml}ml)` : ""}</div>
-                                        <div className="text-xs text-muted-foreground">
-                                            {SUPPLY_TEXT[state].label}{item.in_stock > 0 ? `: ${item.in_stock}` : ""}
-                                        </div>
-                                    </div>
-                                    <div className="text-sm font-medium tabular-nums">{rupees(item.unit_price)}</div>
-                                </li>
-                            )
-                        })}
+                        {position.items.map((item) => (
+                            <li key={item.catalog_item_id} className="flex items-center gap-3">
+                                <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", SUPPLY_TEXT[itemSupply(item)].dot)} />
+                                <div className="min-w-0 flex-1">
+                                    <div className="truncate text-sm font-medium">{itemLabel(item)}</div>
+                                    <div className="text-xs text-muted-foreground">{stockText(item)}</div>
+                                </div>
+                                <div className="text-sm font-medium tabular-nums">{rupees(item.unit_price)}</div>
+                            </li>
+                        ))}
                     </ul>
                 )}
             </div>

@@ -1,5 +1,5 @@
 """The daily flow: new client, visit, remedies, discount, payment, then the home screen."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 from app.services.ledger import today
 
@@ -142,8 +142,18 @@ async def test_catalog_rules(api):
     service_again = await api.post("/api/v1/catalog", json={"kind": "service", "name": "Site Inspection", "unit_price": 1})
     assert service_again.status_code == 409
 
+    # Renaming onto another item of the same size is refused, as adding one is; keeping its own name is fine.
+    other = await api.post("/api/v1/catalog", json={"kind": "remedy", "name": "Other Remedy", "unit_price": 1500})
+    clash = await api.patch(f"/api/v1/catalog/{other.json()['id']}", json={"name": "new remedy"})
+    assert clash.status_code == 409
+    same = await api.patch(f"/api/v1/catalog/{other.json()['id']}", json={"name": "Other Remedy", "unit_price": 1600})
+    assert same.status_code == 200 and same.json()["unit_price"] == 1600
+    coded = await api.patch(f"/api/v1/catalog/{other.json()['id']}", json={"code": " e7 "})
+    assert coded.json()["code"] == "E7"
+    assert (await api.patch(f"/api/v1/catalog/{other.json()['id']}", json={"code": "  "})).json()["code"] is None
+
     await api.patch(f"/api/v1/catalog/{remedy.json()['id']}", json={"is_active": False})
-    names = [i["name"] for i in (await api.get("/api/v1/catalog")).json()]
+    names =[i["name"] for i in (await api.get("/api/v1/catalog")).json()]
     assert names.count("New Remedy") == 1
     everything = (await api.get("/api/v1/catalog?include_inactive=true")).json()
     assert [i["name"] for i in everything].count("New Remedy") == 2

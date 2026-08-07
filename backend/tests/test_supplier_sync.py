@@ -8,7 +8,8 @@ from sqlalchemy import select
 
 from app.models import SupplierOrder, SyncRun
 from app.services.supplier.client import PortalClient
-from app.services.supplier.sync import SyncBusy, now, run_sync, start_run
+from app.services.supplier.sync import SyncBusy, run_sync, start_run
+from app.utils.clock import utc_now
 
 FIXTURES = Path(__file__).parent / "fixtures" / "supplier"
 
@@ -128,7 +129,7 @@ async def test_only_one_sync_at_a_time(db):
     with pytest.raises(SyncBusy):
         await start_run(db)
     stuck = await db.scalar(select(SyncRun))
-    stuck.started_at = now() - timedelta(hours=1)
+    stuck.started_at = utc_now() -timedelta(hours=1)
     await db.commit()
     await start_run(db)  # a run stuck for an hour no longer blocks
     await db.refresh(stuck)

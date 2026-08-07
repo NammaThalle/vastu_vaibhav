@@ -5,6 +5,13 @@ from app.db.base import Base, IdMixin, TimestampMixin
 from app.models.enums import ItemKind, db_enum
 
 
+def sized_name(name: str, size_ml: int | None, parens: bool = False) -> str:
+    """'Toilet Blocker 5ml', or 'Toilet Blocker (5ml)' as it is written on bills and quotes."""
+    if not size_ml:
+        return name
+    return f"{name} ({size_ml}ml)" if parens else f"{name} {size_ml}ml"
+
+
 class CatalogGroup(IdMixin, TimestampMixin, Base):
     """A family of catalog items (Devta Balancers, Blockers), for sorting the catalog and the
     pickers. With a printed name, client documents show the group's items as one line per size
@@ -44,3 +51,12 @@ class CatalogItem(IdMixin, TimestampMixin, Base):
     # Zone code of a Devta (E1, N8). The consultation report names a Devta by its group and code
     # ("Devta Balancer E1") rather than by the Devta's name.
     code: Mapped[str | None] = mapped_column(String(10))
+
+    @property
+    def label(self) -> str:
+        return sized_name(self.name, self.size_ml)
+
+    @property
+    def line_text(self) -> str:
+        """What a charge or quote line says when it is added from this item."""
+        return sized_name(self.name, self.size_ml, parens=True)

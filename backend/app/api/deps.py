@@ -4,12 +4,12 @@ from fastapi.security import OAuth2PasswordBearer
 from fastapi.security.utils import get_authorization_scheme_param
 import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core import security
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.token import TokenPayload
 from sqlalchemy import select
+from app.utils.clock import utc_now
 from app.utils.logger import logger
 
 class OAuth2PasswordBearerWithCookie(OAuth2PasswordBearer):
@@ -101,3 +101,11 @@ async def get_or_404(db: AsyncSession, model, id: str):
 
 
 DB = Annotated[AsyncSession, Depends(get_db)]
+
+
+async def void_record(db: AsyncSession, record, reason: str):
+    """Cancel a charge, payment, bill or quote. It stays on record, marked cancelled with the reason."""
+    record.voided_at, record.void_reason = utc_now(), reason
+    await db.commit()
+    await db.refresh(record)
+    return record

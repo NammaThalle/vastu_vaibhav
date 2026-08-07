@@ -8,11 +8,29 @@ import { cn } from "@/lib/utils"
 /** How well a position can be supplied: its remedy is not in the catalog, is out, is running low, or is in stock. */
 export type Supply = "none" | "out" | "low" | "ok"
 
+export type DevtaItem = DevtaPosition["items"][number]
+
+export function itemSupply(item: DevtaItem): Exclude<Supply, "none"> {
+    return item.in_stock <= 0 ? "out" : item.low ? "low" : "ok"
+}
+
 export function supplyOf(position: DevtaPosition): Supply {
     if (position.items.length === 0) return "none"
-    if (position.items.every((item) => item.in_stock <= 0)) return "out"
-    if (position.items.every((item) => item.low)) return "low"
+    if (position.items.every((item) => itemSupply(item) === "out")) return "out"
+    if (position.items.every((item) => itemSupply(item) !== "ok")) return "low"
     return "ok"
+}
+
+export const SUPPLY_TEXT: Record<Supply, { label: string; dot: string }> = {
+    ok: { label: "In stock", dot: "bg-emerald-500" },
+    low: { label: "Running low", dot: "bg-amber-500" },
+    out: { label: "Out of stock", dot: "bg-rose-500" },
+    none: { label: "Not in the catalog", dot: "border border-dashed border-muted-foreground" },
+}
+
+/** "In stock: 4", "Running low: 2" or "Out of stock" for one remedy. */
+export function stockText(item: DevtaItem): string {
+    return `${SUPPLY_TEXT[itemSupply(item)].label}${item.in_stock > 0 ? `: ${item.in_stock}` : ""}`
 }
 
 /** Light and deep ends of each supply gradient, running from the centre of the wheel outwards. */

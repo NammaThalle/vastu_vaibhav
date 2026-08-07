@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import CatalogGroup, CatalogItem
+from app.models.catalog import sized_name
 from app.models.enums import ChargeKind
 
 
@@ -32,7 +33,7 @@ async def printed_names(db: AsyncSession) -> dict[str, str]:
     rows = await db.execute(select(CatalogItem.id, CatalogItem.size_ml, CatalogGroup.printed_name)
                             .join(CatalogGroup, CatalogItem.group_id == CatalogGroup.id)
                             .where(CatalogGroup.printed_name.is_not(None)))
-    return {item_id: f"{printed} ({size}ml)" if size else printed for item_id, size, printed in rows}
+    return {item_id: sized_name(printed, size, parens=True) for item_id, size, printed in rows}
 
 
 async def report_names(db: AsyncSession) -> dict[str, str]:
@@ -41,7 +42,7 @@ async def report_names(db: AsyncSession) -> dict[str, str]:
     rows = await db.execute(select(CatalogItem.id, CatalogItem.size_ml, CatalogItem.code, CatalogGroup.printed_name)
                             .join(CatalogGroup, CatalogItem.group_id == CatalogGroup.id)
                             .where(CatalogGroup.printed_name.is_not(None), CatalogItem.code.is_not(None)))
-    return {item_id: f"{printed} {code}" + (f" ({size}ml)" if size else "") for item_id, size, code, printed in rows}
+    return {item_id: sized_name(f"{printed} {code}", size, parens=True) for item_id, size, code, printed in rows}
 
 
 def printed_lines(lines: Iterable, printed_as: Callable[[object], str | None], by_date: bool = False) -> list[PrintedLine]:

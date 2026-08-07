@@ -15,13 +15,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.services.backups import RESULT_FILE, snapshots_in
+from app.utils.clock import utc_now
 
 TABLES = ("clients", "properties", "charges", "payments", "catalog_items")
 
 
 def check(dest: Path, max_age_days: int = 3, now: datetime | None = None) -> dict:
     """Returns the result, which is also what gets written: ok, message, the file checked, counts."""
-    now = now or datetime.now(timezone.utc)
+    now = now or utc_now()
     result = {"checked_at": now.isoformat(), "ok": False, "message": "", "file": None, "counts": {}}
     snapshots = snapshots_in(dest)
     if not snapshots:

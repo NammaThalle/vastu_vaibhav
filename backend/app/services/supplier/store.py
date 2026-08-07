@@ -146,6 +146,11 @@ async def save_order(db: AsyncSession, parsed: ParsedOrder, source: OrderSource)
     return order, True
 
 
+async def vendor_names(db: AsyncSession) -> dict[str, str]:
+    """Vendor id to name."""
+    return dict((await db.execute(select(Supplier.id, Supplier.name))).all())
+
+
 async def vendor_named(db: AsyncSession, name: str) -> Supplier:
     """The vendor with this name, ignoring case, created on first use."""
     name = name.strip()

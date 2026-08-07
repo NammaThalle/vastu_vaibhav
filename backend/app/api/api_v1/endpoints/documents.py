@@ -1,6 +1,5 @@
 """Receipts, bills, quotes and consultation reports, and their PDFs."""
 from collections import OrderedDict
-from datetime import datetime, timezone
 from urllib.parse import quote as url_quote
 
 from fastapi import APIRouter, HTTPException
@@ -8,7 +7,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy import select
 
-from app.api.deps import DB, get_or_404
+from app.api.deps import DB, get_or_404, void_record
+from app.api.lines import line_fields
 from app.documents.printing import printed_lines, printed_names, report_names
 from app.documents.render import business, render_pdf, upi_qr
 from app.models import Bill, BillLine, CatalogItem, Charge, Client, Payment, Property, Quote, QuoteLine, Visit
@@ -18,6 +18,7 @@ from app.schemas.ledger import VoidRequest
 from app.services.ledger import today
 from app.services.numbering import fiscal_year, next_seq
 from app.services.payment_schedule import schedule
+from app.utils.clock import utc_now
 
 router = APIRouter()
 
@@ -26,10 +27,6 @@ METHODS = {PaymentMethod.CASH: "Cash", PaymentMethod.UPI: "UPI", PaymentMethod.B
            PaymentMethod.CHEQUE: "Cheque"}
 PROPERTY_TYPES = {"apartment": "Apartment", "house": "House", "shop": "Shop", "office": "Office",
                   "factory": "Factory", "plot": "Plot"}
-
-
-def now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def pdf_response(content: bytes, title: str) -> Response:
@@ -103,11 +100,7 @@ async def create_bill(property_id: str, body: BillCreate, db: DB) -> Bill:
 
 @router.post("/bills/{bill_id}/void", response_model=BillOut)
 async def void_bill(bill_id: str, body: VoidRequest, db: DB) -> Bill:
-    bill = await get_or_404(db, Bill, bill_id)
-    bill.voided_at, bill.void_reason = now(), body.reason
-    await db.commit()
-    await db.refresh(bill)
-    return bill
+    return await void_record(db, await get_or_404(db, Bill, bill_id), body.reason)
 
 
 @router.get("/bills/{bill_id}/pdf", responses=PDF, response_class=Response)
@@ -127,15 +120,7 @@ async def bill_pdf(bill_id: str, db: DB, detail: bool = False) -> Response:
 # Quotes
 
 async def quote_lines(db: DB, body: QuoteCreate) -> list[QuoteLine]:
-    lines = []
-    for i, line in enumerate(body.lines, start=1):
-        item = await get_or_404(db, CatalogItem, line.catalog_item_id) if line.catalog_item_id else None
-        lines.append(QuoteLine(
-            position=i, catalog_item_id=item.id if item else None, kind=line.kind,
-            description=line.description or (f"{item.name} ({item.size_ml}ml)" if item.size_ml else item.name),
-            note=(line.note or "").strip() or None, quantity=line.quantity,
-            unit_price=line.unit_price if line.unit_price is not None else item.unit_price))
-    return lines
+    return [QuoteLine(position=i, **await line_fields(db, line)) for i, line in enumerate(body.lines, start=1)]
 
 
 @router.post("/properties/{property_id}/quotes", response_model=QuoteOut, status_code=201)
@@ -143,7 +128,7 @@ async def create_quote(property_id: str, body: QuoteCreate, db: DB) -> QuoteOut:
     await get_or_404(db, Property, property_id)
     fy = fiscal_year(body.issued_on)
     quote = Quote(property_id=property_id, issued_on=body.issued_on, fiscal_year=fy,
-                  quote_seq=await next_seq(db, "quote", fy), notes=(body.notes or "").strip() or None)
+                  quote_seq=await next_seq(db, "quote", fy), notes=body.notes)
     quote.lines = await quote_lines(db, body)
     db.add(quote)
     await db.commit()
@@ -160,7 +145,7 @@ async def edit_quote(quote_id: str, body: QuoteCreate, db: DB) -> QuoteOut:
     if fiscal_year(body.issued_on) != quote.fiscal_year:
         raise HTTPException(status_code=400, detail=f"The date must stay in the financial year {quote.fiscal_year}, which numbers this quote")
     quote.issued_on = body.issued_on
-    quote.notes = (body.notes or "").strip() or None
+    quote.notes = body.notes
     for line in quote.lines:
         await db.delete(line)
     await db.flush()
@@ -233,7 +218,7 @@ async def accept_quote(quote_id: str, body: QuoteAccept, db: DB) -> QuoteOut:
         if share:
             db.add(charge(discount, 1, share))
     if completes:
-        quote.accepted_at = now()
+        quote.accepted_at = utc_now()
     await db.commit()
     return await quote_out(db, quote)
 
@@ -241,8 +226,7 @@ async def accept_quote(quote_id: str, body: QuoteAccept, db: DB) -> QuoteOut:
 @router.post("/quotes/{quote_id}/void", response_model=QuoteOut)
 async def decline_quote(quote_id: str, body: VoidRequest, db: DB) -> QuoteOut:
     quote = await open_quote(db, quote_id)
-    quote.voided_at, quote.void_reason = now(), body.reason
-    await db.commit()
+    await void_record(db, quote, body.reason)
     return await quote_out(db, quote)
 
 

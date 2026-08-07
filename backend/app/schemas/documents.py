@@ -4,7 +4,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 from app.models.enums import ChargeKind
-from app.schemas.common import ORMModel
+from app.schemas.common import OptionalText, ORMModel
 from app.schemas.ledger import ChargeLine
 from app.services.payment_schedule import due_stages, schedule
 
@@ -35,7 +35,7 @@ class QuoteStatus(StrEnum):
 
 class QuoteCreate(BaseModel):
     issued_on: date
-    notes: str | None = None
+    notes: OptionalText = None
     lines: list[ChargeLine] = Field(min_length=1)
 
 
